@@ -1,5 +1,4 @@
 import os
-import pickle
 import random
 from concurrent.futures import ProcessPoolExecutor
 from transformers import PreTrainedTokenizer
@@ -7,13 +6,17 @@ import numpy as np
 import pandas as pd
 import pysam
 from torch.utils.data import IterableDataset, get_worker_info
-
+import threading
+import queue
 
 class BamDataset(IterableDataset):
 
-    def __init__(self, bam_path, contigs=None, baitorch_dir=None):
+    def __init__(self, bam_path, contigs=None, baitorch_dir=None, queue_size=30, max_read_length=None, debug=False):
         super().__init__()
         self.bam_path = bam_path
+        self.queue_size = queue_size
+        self.max_read_length = max_read_length
+        self.debug = debug
 
         if contigs is None:
             bam = pysam.AlignmentFile(self.bam_path, 'rb')
@@ -25,7 +28,7 @@ class BamDataset(IterableDataset):
         if baitorch_dir is not None:
             # Load from an existing baitorch directory
             self.baitorch_dir = baitorch_dir
-            self.bin_keys = [f[:-4] for f in sorted(os.listdir(baitorch_dir)) if f.endswith('.pkl')]
+            self.bin_keys = [f[:-4] for f in sorted(os.listdir(baitorch_dir)) if f.endswith('.npy')]
         else:
             self.baitorch_dir = None
             self.bin_keys = []
@@ -39,35 +42,53 @@ class BamDataset(IterableDataset):
         bins = bins[rank :: world_size]
 
         worker_info = get_worker_info()
-        if worker_info is not None:
-            bins = bins[worker_info.id :: worker_info.num_workers]
+        worker_id   = worker_info.id if worker_info is not None else 0
+        num_workers = worker_info.num_workers if worker_info is not None else 1
 
-        worker_info = get_worker_info()
-        worker_id = worker_info.id if worker_info is not None else 0
-        log_path = os.path.join(self.baitorch_dir, f'iterated_bins_rank{rank}_worker{worker_id}.txt')
+        bins = bins[worker_id :: num_workers]
+        q    = queue.Queue(maxsize=max(1, self.queue_size // num_workers))
+
+        def collect_baitorch(bins, q):  # bouncer because it handles the queue ahahah
+            for key in bins:
+                q.put((self._load_bin(key), key))
+            q.put(None)
+
+        bouncer_thr = threading.Thread(target=collect_baitorch, daemon=True,
+                                       kwargs={'bins': bins, 'q': q})
+        bouncer_thr.start()
 
         bam = pysam.AlignmentFile(self.bam_path, 'rb')
-        with open(log_path, 'a') as f:
-            try:
-                for key in bins:
-                    f.write(key + "\n")
-                    chr_, start, end = key.split('_')
-                    metadata_list, _ = self._load_bin(key)
-                    for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), metadata_list):
-                        seq = self.fetch_seq(read, metadata)
-                        if seq is not None:
-                            yield seq
-            finally:
-                bam.close()
-
+        if self.debug:
+            log_path = os.path.join(self.baitorch_dir, f'iterated_bins_rank{rank}_worker{worker_id}.txt')
+            log_f = open(log_path, 'a')
+        try:
+            while True:
+                item = q.get()
+                if item is None:
+                    break
+                mat, key = item
+                if self.debug:
+                    log_f.write(key + "\n")
+                chr_, start, end = key.split('_')
+                for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), mat):
+                    seq = self.fetch_seq(read, metadata, self.max_read_length)
+                    if seq is not None:
+                        yield seq
+        finally:
+            bam.close()
+            if self.debug:
+                log_f.close()
 
     @staticmethod
-    def fetch_seq(read, metadata, max_length=4096):
-        if metadata is None or read.query_sequence is None:
+    def fetch_seq(read, metadata, max_length):
+        if max_length is None:
+            max_length = 4096
+        
+        baitorch_tag, meth_passed, is_reverse =  BamDataset.decode_baitorch_read(metadata)
+        if (baitorch_tag[0] < 0) or (read.query_sequence is None):
             return None
-        baitorch_tag, meth_passed, is_reverse = metadata
+        
         seq = list(read.query_sequence[baitorch_tag[0]: baitorch_tag[1] + 1])
-        # TODO: rimuovere truncation dopo aver aggiornato training.py a baitorch_v2
         if len(seq) > max_length:
             start = random.randint(0, len(seq) - max_length)
             seq = seq[start: start + max_length]
@@ -91,11 +112,19 @@ class BamDataset(IterableDataset):
         return a, b
 
     def _load_bin(self, key):
-        with open(os.path.join(self.baitorch_dir, f"{key}.pkl"), 'rb') as f:
-            return pickle.load(f)
+        mat = np.load(os.path.join(self.baitorch_dir, f"{key}.npy"))  
+        return mat
+    
+    @staticmethod
+    def decode_baitorch_read(read_meta):
+        tag        = [read_meta[0], read_meta[1]]
+        is_reverse = bool(read_meta[2])
+        meth       = read_meta[3:][read_meta[3:] >= 0].tolist()
+        return tag, meth, is_reverse
+
 
     @staticmethod
-    def make_baitorch(bam_path, contigs, bin_size, out_dir=None, num_workers=None, max_length=4096):
+    def make_baitorch(bam_path, contigs, bin_size, out_dir=None, num_workers=None, min_length_x_bin = 800, report = False):
         bam_stem = os.path.splitext(bam_path)[0]
         baitorch_dir = f"{bam_stem}_baitorch_{bin_size}" if out_dir is None else out_dir
         os.makedirs(baitorch_dir, exist_ok=True)
@@ -103,59 +132,55 @@ class BamDataset(IterableDataset):
         intervals = BamDataset._make_intervals(bam_path, contigs, bin_size)
         ids = intervals['chr'] + '_' + intervals['start'].astype(str) + '_' + intervals['end'].astype(str)
 
-        args = [(bam_path, baitorch_dir, ids[i], row, max_length) for i, row in intervals.iterrows()]
+        args = [(bam_path, baitorch_dir, ids[i], row, min_length_x_bin) for i, row in intervals.iterrows()]
 
         with ProcessPoolExecutor(max_workers=num_workers) as executor:
             results = list(executor.map(_process_bin, args))
 
         bin_keys = [r[0] for r in results]
-        tot_reads = sum(r[1] for r in results)
 
-        bam = pysam.AlignmentFile(bam_path, 'rb')
-        total_in_bam = bam.count()
-        bam.close()
-
-        with open(os.path.join(baitorch_dir, 'ds_report.txt'), "w") as f:
-            f.write("Kept reads:" + str(tot_reads) + "\n")
-            f.write("Skipped reads:" + str(total_in_bam - tot_reads) + "\n")
+        if report:
+            tot_reads = sum(r[1] for r in results)
+            bam = pysam.AlignmentFile(bam_path, 'rb')
+            total_in_bam = bam.count()
+            bam.close()
+            with open(os.path.join(baitorch_dir, 'ds_report.txt'), "w") as f:
+                f.write("Kept reads:" + str(tot_reads) + "\n")
+                f.write("Skipped reads:" + str(total_in_bam - tot_reads) + "\n")
 
         return baitorch_dir, bin_keys
 
     @staticmethod
-    def _binparse_segment(read, interval, max_length=None):
+    def _binparse_segment(read, interval, min_length_x_bin):
         start = interval['start']
         end   = interval['end']
 
         read_start = read.reference_start
         read_end   = read.reference_end
 
-        overlap      = max(0, min(read_end, end) - max(read_start, start))
-        overlap_bin  = overlap / (end - start)
-        overlap_read = overlap / (read_end - read_start)
-
-        if overlap_bin <= 0.6:
+        if read_end is None or read_end == read_start:
             return None
 
+        overlap      = max(0, min(read_end, end) - max(read_start, start))
+        overlap_read = overlap / (read_end - read_start)
+
+        #slice read and check on slice length
         if overlap_read > 0.5:
-            baitorch_tag = (0, read.infer_read_length() - 1)
-        else:
+            baitorch_tag = (0, len(read.query_sequence) - 1)
+        else: 
             ref_pos = read.get_reference_positions(full_length=True)
             ref_pos_arr = np.array(
                 [p if p is not None else np.nan for p in ref_pos], dtype=float
             )
             valid = np.where((ref_pos_arr >= start) & (ref_pos_arr < end))[0]
-            if len(valid) == 0:
+            if (len(valid) == 0) | (int(valid[-1]) - int(valid[0]) < min_length_x_bin):
                 return None
-            baitorch_tag = (int(valid[0]), int(valid[-1]))
-
-        # Cap to max_length at baitorch creation time
-        if max_length is not None:
-            start_tag, end_tag = baitorch_tag
-            if end_tag - start_tag + 1 > max_length:
-                baitorch_tag = (start_tag, start_tag + max_length - 1)
+            else:
+                baitorch_tag = (int(valid[0]), int(valid[-1]))
 
         is_reverse = read.is_reverse
-
+        
+        ##see where bases are methylated and save in local coordinates their positions
         mods = read.modified_bases
         meth_passed = []
         for k, v in mods.items():
@@ -187,10 +212,12 @@ class MultiBamDataset(IterableDataset):
     bin order across all datasets; read order within each bin is preserved.
     """
 
-    def __init__(self, datasets: list, out_dir, bins = None):
+    def __init__(self, datasets: list, out_dir, bins = None, que_size = 30, debug = False):
         super().__init__()
         self.datasets = datasets
         self.out_dir = out_dir
+        self.que_size = que_size
+        self.debug = debug
         if bins is None:
             self.bins = [
                 (ds_idx, key)
@@ -210,41 +237,58 @@ class MultiBamDataset(IterableDataset):
         all_bins = all_bins[rank :: world_size]
 
         worker_info = get_worker_info()
-        if worker_info is not None:
-            all_bins = all_bins[worker_info.id :: worker_info.num_workers]
+        worker_id   = worker_info.id if worker_info is not None else 0
+        num_workers = worker_info.num_workers if worker_info is not None else 1
 
-        worker_info = get_worker_info()
-        worker_id = worker_info.id if worker_info is not None else 0
-        log_path = os.path.join(self.out_dir, f'iterated_bins_rank{rank}_worker{worker_id}.txt')
+        all_bins = all_bins[worker_id :: num_workers]
+        q        = queue.Queue(maxsize=max(1, self.que_size // num_workers))
+
+        def collect_baitorch(bins, q):  # bouncer because it handles the queue ahahah
+            for ds_idx, key in bins:
+                ds = self.datasets[ds_idx]
+                q.put((ds._load_bin(key), key, ds_idx))
+            q.put(None)
+
+        bouncer_thr = threading.Thread(target=collect_baitorch, daemon=True,
+                                       kwargs={'bins': all_bins, 'q': q})
+        bouncer_thr.start()
 
         open_bams = {}
-        with open(log_path, 'a') as f:
-            try:
-                for ds_idx, key in all_bins:
-                    ds = self.datasets[ds_idx]
-                    f.write(ds.bam_path.split('/')[-1] + ' ' + key + "\n")
-                    if ds_idx not in open_bams:
-                        open_bams[ds_idx] = pysam.AlignmentFile(ds.bam_path, 'rb')
-                    bam = open_bams[ds_idx]
-
-                    chr_, start, end = key.split('_')
-                    metadata_list, _ = ds._load_bin(key)
-
-                    for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), metadata_list):
-                        seq = self.fetch_seq(read, metadata)
-                        if seq is not None:
-                            yield seq
-            finally:
-                for bam in open_bams.values():
-                    bam.close()
+        if self.debug:
+            log_path = os.path.join(self.out_dir, f'iterated_bins_rank{rank}_worker{worker_id}.txt')
+            log_f = open(log_path, 'a')
+        try:
+            while True:
+                item = q.get()
+                if item is None:
+                    break
+                mat, key, ds_idx = item
+                ds = self.datasets[ds_idx]
+                if self.debug:
+                    log_f.write(ds.bam_path.split('/')[-1] + ' ' + key + "\n")
+                if ds_idx not in open_bams:
+                    open_bams[ds_idx] = pysam.AlignmentFile(ds.bam_path, 'rb')
+                bam = open_bams[ds_idx]
+                chr_, start, end = key.split('_')
+                for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), mat):
+                    seq = self.fetch_seq(read, metadata)
+                    if seq is not None:
+                        yield seq
+        finally:
+            for bam in open_bams.values():
+                bam.close()
+            if self.debug:
+                log_f.close()
 
     @staticmethod
     def fetch_seq(read, metadata, max_length=4096):
-        if metadata is None or read.query_sequence is None:
+        if read.query_sequence is None:
             return None
-        baitorch_tag, meth_passed, is_reverse = metadata
+
+        baitorch_tag, meth_passed, is_reverse = BamDataset.decode_baitorch_read(metadata)
+        if baitorch_tag[0] < 0:
+            return None
         seq = list(read.query_sequence[baitorch_tag[0]: baitorch_tag[1] + 1])
-        # TODO: rimuovere truncation dopo aver aggiornato training.py a baitorch_v2
         if len(seq) > max_length:
             start = random.randint(0, len(seq) - max_length)
             seq = seq[start: start + max_length]
@@ -253,7 +297,6 @@ class MultiBamDataset(IterableDataset):
             seq[i] = '5mC'
         strand = '-' if is_reverse else '+'
         return [strand] + seq
-
 
     def split(self, frac):
         bins = list(self.bins)
@@ -292,14 +335,33 @@ class GenomicTokenizer(PreTrainedTokenizer):
 
 # ── baitorch preprocessing worker ─────────────────────────────────────────────
 def _process_bin(args):
-    bam_path, baitorch_dir, bin_id, interval, max_length = args
+    bam_path, baitorch_dir, bin_id, interval, min_length_x_bin = args
     bam = pysam.AlignmentFile(bam_path, 'rb')
     try:
-        reads_meta = [BamDataset._binparse_segment(read, interval, max_length)
+        reads_meta = [BamDataset._binparse_segment(read, interval, min_length_x_bin)
                       for read in bam.fetch(interval['chr'], interval['start'], interval['end'])]
+        encoded = encode_reads_meta(reads_meta)
     finally:
         bam.close()
     contained_reads = sum(x is not None for x in reads_meta)
-    with open(os.path.join(baitorch_dir, f"{bin_id}.pkl"), 'wb') as f:
-        pickle.dump([reads_meta, contained_reads], f)
+    np.save(os.path.join(baitorch_dir, f"{bin_id}.npy"), encoded)
+
     return bin_id, contained_reads
+
+def encode_reads_meta(reads_meta):
+    max_len = max((len(r[1]) for r in reads_meta if r is not None), default=0)
+    N = len(reads_meta)
+
+    encoded = np.full((N,3 + max_len), -1, dtype = np.int32)
+
+    for i in range(N):
+        if reads_meta[i] is None:
+            continue
+        tag,meth_pos,is_reverse = reads_meta[i]
+
+        encoded[i,0] = tag[0]
+        encoded[i,1] = tag[1]
+        encoded[i,2] = int(is_reverse)
+        encoded[i,3:3+len(meth_pos)] = meth_pos
+
+    return encoded
