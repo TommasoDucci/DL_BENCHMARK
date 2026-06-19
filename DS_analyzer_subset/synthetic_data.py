@@ -14,7 +14,7 @@ class SyntheticClassificationIterator(object):
         if self.args.precreate:
             self.tensor_bank = load_tensors(self.args.tensor_path, self.args.num_minibatches)
         else:
-            self.tensor_bank = get_image_classification_tensors(self.args.batch_size, self.args.num_minibatches, self.args.classes)    
+            self.tensor_bank = get_image_classification_tensors(self.args.batch_size, self.args.num_minibatches)
         print("Got {} tensors".format(len(self.tensor_bank.keys()))) 
         if len(self.tensor_bank.keys()) == 0:
             raise Exception("Could not precreate tensors!")   
@@ -76,21 +76,14 @@ def get_shared_image_classification_tensors(batch_size, iters, start, num_classe
 
 
  
-def get_image_classification_tensors(batch_size, iters, num_classes=1000):  
-    print("Pre-populating train tensors ...")   
-    tensor_bank={}     
-    s = time.time()   
-    for i in range(0, iters):     
-    #for i in range(start, start+iters):     
-        img = getRandImgClassificationTensor(batch_size) 
-        target = getRandTargetClassificationTensor(batch_size, num_classes) 
-        tensor_bank[i] = (img,target)          
-    print("Created {} tensors in {} s".format(iters, time.time() - s)) 
-    return tensor_bank 
-
-def getRandImgClassificationTensor(batchsize):  
-    return torch.randn(batchsize, 3, 224, 224)   
-
-def getRandTargetClassificationTensor(batchsize, num_classes):  
-    return torch.randint(0, num_classes, (batchsize,), dtype=torch.long)  
+def get_image_classification_tensors(batch_size, iters, vocab_size=10, seq_len=4096):
+    print("Pre-populating train tensors ...")
+    tensor_bank = {}
+    s = time.time()
+    for i in range(0, iters):
+        seq = torch.randint(0, vocab_size, (batch_size, seq_len), dtype=torch.long)   # (B, L)
+        target = torch.randint(0, vocab_size, (batch_size, seq_len), dtype=torch.long) # (B, L)
+        tensor_bank[i] = (seq, target)
+    print("Created {} tensors in {} s".format(iters, time.time() - s))
+    return tensor_bank
  
