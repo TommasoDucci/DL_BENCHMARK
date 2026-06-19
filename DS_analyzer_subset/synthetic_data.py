@@ -62,20 +62,6 @@ def _load(start, count, path, tensor_bank):
         tensor_bank[i] = (image, label)
 
 
-def get_shared_image_classification_tensors(batch_size, iters, start, num_classes=1000, path="./train"): 
-    print("Pre-populating train tensors ...")   
-    s = time.time()   
-    for i in range(start, start+iters):     
-        img_name = path + "/image-" + str(i) + ".pt"
-        label_name = path + "/label-" + str(i) + ".pt"
-        img = getRandImgClassificationTensor(batch_size) 
-        target = getRandTargetClassificationTensor(batch_size, num_classes) 
-        torch.save(img, img_name)
-        torch.save(target, label_name)
-    print("Created {} tensors in {} s".format(iters, time.time() - s)) 
-
-
- 
 def get_image_classification_tensors(batch_size, iters, vocab_size=10, seq_len=4096):
     print("Pre-populating train tensors ...")
     tensor_bank = {}
