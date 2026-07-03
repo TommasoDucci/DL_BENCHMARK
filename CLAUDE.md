@@ -6,7 +6,6 @@ Benchmarkare tre data pipeline per training su nanopore reads (throughput, stall
 1. **JESICA BAM** — `data_pipelines/jesica/ds_v2.py` — `BamDataset` + baitorch `.npy` ✅
 2. **Savanna** — JSONL → `preprocess_data.py` → `.bin`/`.idx` → `MMapIndexedDataset`
 3. **FASTA-per-bin** — BAM → un `.fasta` per bin 4096bp → DataLoader con `pysam.FastxFile`
-(in savanna c'è da sistemare preprocess data.py perchè legge dal json con lmdataformat che è un cazzo in culo da installare, forse conviene parsar eil json senza quella libreria per non ammattire)
 
 ## Profiling: DS_analyzer_subset
 - `profiler_utils.py` / `utils.py` / `what_if_tool.py` — as-is dall'originale Microsoft
@@ -19,8 +18,9 @@ Benchmarkare tre data pipeline per training su nanopore reads (throughput, stall
 - [ ] `slurm_synthetic.sh` — `torchrun benchmark_runner.py` con `cfg.synthetic=True`
 - [ ] `slurm_real.sh` — cold run → sposta `profile-*.json` in `run2/` → warm run → sposta in `run3/`
 - [ ] `aggregate.py` — legge `run1/` `run2/` `run3/` → `MODEL.json` via `aggregate_run1_maps`
-- [ ] Savanna DataLoader: patch `yield_from_files` (vedi `NOTE_savanna_preprocessing.md`) → `preprocess_data. py` → benchmark
+- [ ] Savanna data prepare: provare `pip install lm_dataformat`; se non va, patchare `yield_from_files` in `preprocess_data.py` con plain `json.loads` → lanciare su JSONL → benchmark
 - [ ] FASTA-per-bin DataLoader: `IterableDataset` con shuffle bin + `pysam.FastxFile` → benchmark
+- [ ] **Baitorch single-file memmap**: consolidare i `.npy` per-bin in un unico file numpy memmap per evitare il problema di milioni di file su filesystem distribuito (Lustre/GPFS); da implementare in `ds_v2.py`
 - [ ] Confronto finale throughput
 
 ## Path chiave

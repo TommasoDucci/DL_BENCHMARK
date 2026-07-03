@@ -8,10 +8,12 @@ import pysam
 from torch.utils.data import IterableDataset, get_worker_info
 import threading
 import queue
+import pickle
+
 
 class BamDataset(IterableDataset):
 
-    def __init__(self, bam_path, contigs=None, baitorch_dir=None, queue_size=30, max_read_length=None, debug=False):
+    def __init__(self, bam_path, baitorch_dir, contigs=None, queue_size=30, max_read_length=None, debug=False):
         super().__init__()
         self.bam_path = bam_path
         self.queue_size = queue_size
@@ -25,15 +27,21 @@ class BamDataset(IterableDataset):
         else:
             self.contigs = contigs
 
-        if baitorch_dir is not None:
-            # Load from an existing baitorch directory
-            self.baitorch_dir = baitorch_dir
-            self.bin_keys = [f[:-4] for f in sorted(os.listdir(baitorch_dir)) if f.endswith('.npy')]
-        else:
-            self.baitorch_dir = None
-            self.bin_keys = []
+        self.baitorch_dir = baitorch_dir
+        self.get_baitorch_infos(baitorch_dir)
+        self.bin_keys = self.baitroch_slices.keys()
+
+    def get_baitorch_infos(self, baitorch_dir):
+        self.baitorch_mmap = np.load(baitorch_dir + "/" +"baitorch.npy", mmap_mode="r")  
+        with open(baitorch_dir + "/" +"baitorch_slices.pkl", "rb") as f:
+            self.baitorch_slices = pickle.load(f)
 
     def __iter__(self):
+
+        if self.baitorch_dir() is not None:
+            self.baitorch_slices() = self.get_baitorch_infos(self.baitorch_dir)
+            self.bin_keys = self.baitroch_slices.keys()
+
         bins = list(self.bin_keys)
         random.shuffle(bins)
 
@@ -48,12 +56,12 @@ class BamDataset(IterableDataset):
         bins = bins[worker_id :: num_workers]
         q    = queue.Queue(maxsize=max(1, self.queue_size // num_workers))
 
-        def collect_baitorch(bins, q):  # bouncer because it handles the queue ahahah
+        def collect_baitorch(bins, q):  
             for key in bins:
                 q.put((self._load_bin(key), key))
             q.put(None)
 
-        bouncer_thr = threading.Thread(target=collect_baitorch, daemon=True,
+        bouncer_thr = threading.Thread(target=collect_baitorch, daemon=True, # bouncer because it handles the queue ahahah
                                        kwargs={'bins': bins, 'q': q})
         bouncer_thr.start()
 
@@ -112,7 +120,8 @@ class BamDataset(IterableDataset):
         return a, b
 
     def _load_bin(self, key):
-        mat = np.load(os.path.join(self.baitorch_dir, f"{key}.npy"))  
+        col_start, col_end = self.baitorch_slices[key]
+        mat = self.baitorch_mmap[:,col_start:col_end]  
         return mat
     
     @staticmethod
@@ -132,12 +141,14 @@ class BamDataset(IterableDataset):
         intervals = BamDataset._make_intervals(bam_path, contigs, bin_size)
         ids = intervals['chr'] + '_' + intervals['start'].astype(str) + '_' + intervals['end'].astype(str)
 
-        args = [(bam_path, baitorch_dir, ids[i], row, min_length_x_bin) for i, row in intervals.iterrows()]
+        args = [(bam_path, ids[i], row, min_length_x_bin) for i, row in intervals.iterrows()]
 
         with ProcessPoolExecutor(max_workers=num_workers) as executor:
             results = list(executor.map(_process_bin, args))
 
         bin_keys = [r[0] for r in results]
+
+        encodes_dict = {r[0]:[r[2],r[3]] for r in results}
 
         if report:
             tot_reads = sum(r[1] for r in results)
@@ -148,7 +159,27 @@ class BamDataset(IterableDataset):
                 f.write("Kept reads:" + str(tot_reads) + "\n")
                 f.write("Skipped reads:" + str(total_in_bam - tot_reads) + "\n")
 
-        return baitorch_dir, bin_keys
+        return baitorch_dir, bin_keys, encodes_dict,ids
+    
+    @staticmethod
+    def save_baitorch(outdir, encodes_dict, ids):
+        current = 0
+        baitorch_slices = {}
+        baitorch = []
+        for i in ids:
+            encoded, idx = encodes_dict[i]
+            baitorch = baitorch.append(encoded)
+            baitorch_slices[i] = [current, idx+current]
+
+            current = current + idx + 1
+        
+        baitorch = np.concatenate(baitorch)
+
+        np.save(outdir + "/" + "baitorch.npy", baitorch)
+
+        with open(outdir + "/" + "baitorch.pkl", "wb") as f:
+            pickle.dump(baitorch_slices, f)
+
 
     @staticmethod
     def _binparse_segment(read, interval, min_length_x_bin):
@@ -335,33 +366,33 @@ class GenomicTokenizer(PreTrainedTokenizer):
 
 # ── baitorch preprocessing worker ─────────────────────────────────────────────
 def _process_bin(args):
-    bam_path, baitorch_dir, bin_id, interval, min_length_x_bin = args
+    bam_path, bin_id, interval, min_length_x_bin = args
     bam = pysam.AlignmentFile(bam_path, 'rb')
+    encoded = []
+    idxs = [0]
     try:
-        reads_meta = [BamDataset._binparse_segment(read, interval, min_length_x_bin)
-                      for read in bam.fetch(interval['chr'], interval['start'], interval['end'])]
-        encoded = encode_reads_meta(reads_meta)
+        for read in bam.fetch(interval['chr'], interval['start'], interval['end']):
+            read_meta = BamDataset._binparse_segment(read, interval, min_length_x_bin)
+            encoded_read_meta = encoded.append(encode_read_meta(read_meta))
+            encoded = encoded.append(encoded_read_meta)
+            idxs = idxs.append(len(encoded) + idxs[-1])
     finally:
         bam.close()
-    contained_reads = sum(x is not None for x in reads_meta)
-    np.save(os.path.join(baitorch_dir, f"{bin_id}.npy"), encoded)
+    contained_reads = sum(x is not None for x in read_meta)
+    
 
-    return bin_id, contained_reads
+    return bin_id, contained_reads, np.concatenate(encoded), idxs
 
-def encode_reads_meta(reads_meta):
-    max_len = max((len(r[1]) for r in reads_meta if r is not None), default=0)
-    N = len(reads_meta)
+def encode_read_meta(read_meta):
+    if read_meta is None:
+        return [-1]
+    else:
+        tag,meth_pos,is_reverse = read_meta
+        encoded = np.full(3 + len(meth_pos), -1, dtype = np.int32)
 
-    encoded = np.full((N,3 + max_len), -1, dtype = np.int32)
-
-    for i in range(N):
-        if reads_meta[i] is None:
-            continue
-        tag,meth_pos,is_reverse = reads_meta[i]
-
-        encoded[i,0] = tag[0]
-        encoded[i,1] = tag[1]
-        encoded[i,2] = int(is_reverse)
-        encoded[i,3:3+len(meth_pos)] = meth_pos
+        encoded[0] = tag[0]
+        encoded[1] = tag[1]
+        encoded[2] = int(is_reverse)
+        encoded[3:3+len(meth_pos)] = meth_pos
 
     return encoded
