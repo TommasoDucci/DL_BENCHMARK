@@ -29,7 +29,7 @@ class BamDataset(IterableDataset):
 
         self.baitorch_dir = baitorch_dir
         self.get_baitorch_infos(baitorch_dir)
-        self.bin_keys = self.baitroch_slices.keys()
+        self.bin_keys = self.baitorch_slices.keys()
 
     def get_baitorch_infos(self, baitorch_dir):
         self.baitorch_mmap = np.load(baitorch_dir + "/" +"baitorch.npy", mmap_mode="r")  
@@ -38,9 +38,11 @@ class BamDataset(IterableDataset):
 
     def __iter__(self):
 
-        if self.baitorch_dir() is not None:
-            self.baitorch_slices() = self.get_baitorch_infos(self.baitorch_dir)
-            self.bin_keys = self.baitroch_slices.keys()
+        if self.baitorch_dir is not None:
+            self.get_baitorch_infos(self.baitorch_dir)
+            self.bin_keys = self.baitorch_slices.keys()
+        else:
+            raise RuntimeWarning("Does nothing know but will use to implement fetch without index")
 
         bins = list(self.bin_keys)
         random.shuffle(bins)
@@ -74,11 +76,11 @@ class BamDataset(IterableDataset):
                 item = q.get()
                 if item is None:
                     break
-                mat, key = item
+                bin_metadata, key = item
                 if self.debug:
                     log_f.write(key + "\n")
                 chr_, start, end = key.split('_')
-                for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), mat):
+                for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), bin_metadata):
                     seq = self.fetch_seq(read, metadata, self.max_read_length)
                     if seq is not None:
                         yield seq
@@ -120,15 +122,23 @@ class BamDataset(IterableDataset):
         return a, b
 
     def _load_bin(self, key):
-        col_start, col_end = self.baitorch_slices[key]
-        mat = self.baitorch_mmap[:,col_start:col_end]  
-        return mat
+        (col_start, col_end), idxs = self.baitorch_slices[key]
+        unraveled = self.baitorch_mmap[col_start:col_end]
+
+        bin_meta = [unraveled[s:e] for s, e in zip(idxs, idxs[1:])]
+
+        return bin_meta
     
     @staticmethod
     def decode_baitorch_read(read_meta):
-        tag        = [read_meta[0], read_meta[1]]
-        is_reverse = bool(read_meta[2])
-        meth       = read_meta[3:][read_meta[3:] >= 0].tolist()
+        if read_meta[0] == -1:
+            tag = [-1,-1]
+            is_reverse = -1
+            meth = -1
+        else:
+            tag        = [read_meta[0], read_meta[1]]
+            is_reverse = bool(read_meta[2])
+            meth       = read_meta[3:][read_meta[3:] >= 0].tolist()
         return tag, meth, is_reverse
 
 
@@ -167,17 +177,18 @@ class BamDataset(IterableDataset):
         baitorch_slices = {}
         baitorch = []
         for i in ids:
-            encoded, idx = encodes_dict[i]
-            baitorch = baitorch.append(encoded)
-            baitorch_slices[i] = [current, idx+current]
+            encoded, idxs = encodes_dict[i]
+            baitorch.append(encoded)
+            bin_len = idxs[-1]
+            baitorch_slices[i] = [[current, current + bin_len], idxs]
 
-            current = current + idx + 1
-        
+            current = current + bin_len
+
         baitorch = np.concatenate(baitorch)
 
         np.save(outdir + "/" + "baitorch.npy", baitorch)
 
-        with open(outdir + "/" + "baitorch.pkl", "wb") as f:
+        with open(outdir + "/" + "baitorch_slices.pkl", "wb") as f:
             pickle.dump(baitorch_slices, f)
 
 
@@ -293,7 +304,7 @@ class MultiBamDataset(IterableDataset):
                 item = q.get()
                 if item is None:
                     break
-                mat, key, ds_idx = item
+                bin_meta, key, ds_idx = item
                 ds = self.datasets[ds_idx]
                 if self.debug:
                     log_f.write(ds.bam_path.split('/')[-1] + ' ' + key + "\n")
@@ -301,7 +312,7 @@ class MultiBamDataset(IterableDataset):
                     open_bams[ds_idx] = pysam.AlignmentFile(ds.bam_path, 'rb')
                 bam = open_bams[ds_idx]
                 chr_, start, end = key.split('_')
-                for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), mat):
+                for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), bin_meta):
                     seq = self.fetch_seq(read, metadata)
                     if seq is not None:
                         yield seq
@@ -370,16 +381,17 @@ def _process_bin(args):
     bam = pysam.AlignmentFile(bam_path, 'rb')
     encoded = []
     idxs = [0]
+    contained_reads = 0
     try:
         for read in bam.fetch(interval['chr'], interval['start'], interval['end']):
             read_meta = BamDataset._binparse_segment(read, interval, min_length_x_bin)
-            encoded_read_meta = encoded.append(encode_read_meta(read_meta))
-            encoded = encoded.append(encoded_read_meta)
-            idxs = idxs.append(len(encoded) + idxs[-1])
+            enc = encode_read_meta(read_meta)
+            encoded.append(enc)
+            idxs.append(idxs[-1] + len(enc))
+            if read_meta is not None:
+                contained_reads += 1
     finally:
         bam.close()
-    contained_reads = sum(x is not None for x in read_meta)
-    
 
     return bin_id, contained_reads, np.concatenate(encoded), idxs
 
