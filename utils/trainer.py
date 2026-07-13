@@ -1,0 +1,268 @@
+"""
+trainer.py  —  MLM pre-training per Jesica / NTv3
+Struttura simile al Trainer esistente, multi-GPU via torchrun + DDP.
+
+Single GPU:  python trainer.py
+Multi  GPU:  torchrun --nproc_per_node=<N> trainer.py
+"""
+
+import contextlib
+import os
+import random
+import time
+from functools import partial
+from types import SimpleNamespace
+
+import torch
+import torch.distributed as dist
+import torch.nn.functional as F
+from torch.nn.parallel import DistributedDataParallel as DDP
+from torch.utils.data import DataLoader
+from transformers import DataCollatorForLanguageModeling
+
+
+def _collate_fn(batch, tokenizer, collator):
+    encoded = [{"input_ids": tokenizer.convert_tokens_to_ids(seq)} for seq in batch]
+    return collator(encoded)
+
+
+
+class Trainer:
+
+    @staticmethod
+    def get_config_keys():
+        return ("device", "num_workers", "seed", "mlm_args", "grad_clip", "compile")
+
+    def __init__(self, config, model, dataset, tokenizer, optimizer, scheduler=None, profiler = None):
+        self.config    = SimpleNamespace(**config)
+        self.model     = model
+        self.dataset   = dataset
+        self.tokenizer = tokenizer
+        self.optimizer = optimizer
+        self.scheduler = scheduler
+        self.history   = None
+        self.profiler = profiler
+
+        # ── DDP ───────────────────────────────────────────────────────────────
+        self.ddp = int(os.environ.get("RANK", -1)) != -1
+        if self.ddp:
+            dist.init_process_group("nccl")
+            self.rank       = dist.get_rank()
+            self.world_size = dist.get_world_size()
+            self.local_rank = int(os.environ["LOCAL_RANK"])
+            self.device     = f"cuda:{self.local_rank}"
+            torch.cuda.set_device(self.device)
+        else:
+            self.rank, self.world_size, self.local_rank = 0, 1, 0
+            if self.config.device == "auto":
+                self.device = "cuda" if torch.cuda.is_available() else "cpu"
+            else:
+                self.device = self.config.device
+
+        self.master = self.rank == 0
+        print(f"[rank {self.rank}] running on {self.device}")
+
+        self.model = self.model.to(self.device)
+
+        if self.ddp:
+            self.model = DDP(self.model, device_ids=[self.local_rank])
+            if self.config.compile:
+                self.model = torch.compile(self.model, dynamic=True)
+
+        self.raw_model = self.model.module if self.ddp else self.model
+
+        # ── MLM collator HF ────────────────────────────────────────────────────
+        self.collator = DataCollatorForLanguageModeling(
+            tokenizer=self.tokenizer,
+            mlm=True,
+            **(self.config.mlm_args)
+        )
+
+    # ── stima loss su N batch ─────────────────────────────────────────────────
+    @torch.no_grad()
+    def _estimate_loss(self, train_loader, eval_steps: int) -> float:
+        self.model.eval()
+        losses, it = [], iter(train_loader)
+        for _ in range(eval_steps):
+            try:
+                batch = next(it)
+            except StopIteration:
+                break
+            logits = self.model(
+                batch["input_ids"].to(self.device),
+                batch["attention_mask"].to(self.device),
+            )
+            L = logits.shape[1]
+            losses.append(F.cross_entropy(
+                logits.view(-1, logits.size(-1)),
+                batch["labels"].to(self.device)[:, :L].reshape(-1),
+                ignore_index=-100,
+            ).item())
+        self.model.train()
+        return sum(losses) / len(losses) if losses else float("nan")
+
+    # ── loop di training ──────────────────────────────────────────────────────
+    def train(self, batch_size, num_steps, grad_accum_steps=1,
+              eval_interval=500, eval_steps=50, save_interval=2_000,
+              out_dir="checkpoints", use_wandb=False, project_name=None):
+
+        self.history = {"train_loss": [], "val_loss": [], "val_step": []}
+        profile = self.profiler is not None
+
+        if self.master:
+            os.makedirs(out_dir, exist_ok=True)
+            if use_wandb:
+                import wandb
+                wandb.init(
+                    project=project_name or "jesica_mlm",
+                    config={"batch_size": batch_size,
+                            "num_steps": num_steps, "grad_accum": grad_accum_steps},
+                )
+
+        random.seed(self.config.seed)
+        ds_train, ds_val = self.dataset.split(0.9)
+
+        random.seed(self.config.seed + self.rank)
+        torch.manual_seed(self.config.seed + self.rank) #wrap everything before initialyzing data loader in a func
+        collate = partial(_collate_fn, tokenizer=self.tokenizer, collator=self.collator) 
+        train_loader = DataLoader(                                                      
+            ds_train,
+            batch_size=batch_size,
+            num_workers=self.config.num_workers,
+            pin_memory=True,
+            collate_fn=collate,
+            multiprocessing_context='spawn' if self.config.num_workers > 0 else None,
+        )
+
+        val_loader = DataLoader(
+            ds_val,
+            batch_size=batch_size,
+            num_workers=self.config.num_workers,
+            pin_memory=True,
+            collate_fn=collate,
+            multiprocessing_context='spawn' if self.config.num_workers > 0 else None,
+        )
+
+        self.model.train()
+        data_it = iter(train_loader)
+        t0      = time.perf_counter()
+
+        for step in range(1, num_steps + 1):
+
+            self.optimizer.zero_grad()
+            loss_accum = 0.0
+
+            for micro in range(grad_accum_steps):
+                if profile:
+                    self.profiler.start_data_tick()
+                try:
+                    batch = next(data_it)
+                except StopIteration:
+                    data_it = iter(train_loader)
+                    batch   = next(data_it)
+                if profile:
+                    self.profiler.stop_data_tick()
+
+                if profile:
+                    self.profiler.start_memcpy_tick()
+
+                input_ids = batch["input_ids"].to(self.device)
+                attn_mask = batch["attention_mask"].to(self.device)
+                labels    = batch["labels"].to(self.device)
+
+                if profile:
+                    torch.cuda.synchronize()
+                    self.profiler.stop_memcpy_tick()
+
+                sync_ctx = contextlib.nullcontext() if (            #remember: wrap forward backward 
+                    not self.ddp or micro == grad_accum_steps - 1   #in a func
+                ) else self.model.no_sync()
+
+                with sync_ctx:
+                    if profile:
+                        self.profiler.start_compute_tick()
+
+                    logits = self.model(input_ids, attn_mask)
+                    L = logits.shape[1]
+                    loss   = F.cross_entropy(
+                        logits.view(-1, logits.size(-1)),
+                        labels[:, :L].reshape(-1),
+                        ignore_index=-100,
+                    ) / grad_accum_steps
+                    loss.backward()
+                    
+                    if profile:
+                        torch.cuda.synchronize()
+                        self.profiler.stop_compute_tick()
+
+                loss_accum += loss.item()
+
+
+            if self.config.grad_clip > 0:
+                torch.nn.utils.clip_grad_norm_(
+                    self.model.parameters(), self.config.grad_clip
+                )
+            self.optimizer.step()
+            if self.scheduler is not None:
+                self.scheduler.step()
+
+            # ── logging ─────────────────────────────────────────────────────── make it a function later
+            if self.master and step % 10 == 0:
+                ms = (time.perf_counter() - t0) * 100  # 1000 ms / 10 steps
+                t0 = time.perf_counter()
+                current_lr = self.optimizer.param_groups[0]["lr"]
+                print(f"step {step:6d}/{num_steps} | loss {loss_accum:.4f} "
+                      f"| lr {current_lr:.2e} | {ms:.1f} ms/step")
+                self.history["train_loss"].append(loss_accum)
+                if use_wandb:
+                    import wandb
+                    wandb.log({"train/loss": loss_accum, "train/lr": current_lr}, step=step)
+
+            # ── eval ────────────────────────────────────────────────────────── make it a function later
+            if self.master and step % eval_interval == 0:
+                val_loss = self._estimate_loss(val_loader, eval_steps)
+                print(f"  → val loss: {val_loss:.4f}")
+                self.history["val_loss"].append(val_loss)
+                self.history["val_step"].append(step)
+                if use_wandb:
+                    import wandb
+                    wandb.log({"val/loss": val_loss}, step=step)
+
+            # ── checkpoint ──────────────────────────────────────────────────── make it a function later
+            if self.master and step % save_interval == 0:
+                torch.save(
+                    {"step": step,
+                     "model":     self.raw_model.state_dict(),
+                     "optimizer": self.optimizer.state_dict()},
+                    os.path.join(out_dir, f"ckpt_{step:07d}.pt"),
+                )
+
+        if self.ddp:
+            dist.destroy_process_group()
+        if self.master and use_wandb:
+            import wandb
+            wandb.finish()
+
+    # ── carica checkpoint ─────────────────────────────────────────────────────
+    def load_checkpoint(self, path: str):
+        ckpt = torch.load(path, map_location=self.device)
+        self.raw_model.load_state_dict(ckpt["model"])
+        self.optimizer.load_state_dict(ckpt["optimizer"])
+        print(f"Loaded checkpoint from step {ckpt['step']}")
+        return ckpt["step"]
+
+
+class SchedulerWithWarmUp:
+    def __init__(self, warmup_steps, scheduler, lr_target):
+        self.warmup_steps = warmup_steps
+        self.scheduler    = scheduler
+        self.optimizer    = scheduler.optimizer
+        self.lr_target    = lr_target
+
+    def step(self):
+        current_lr = self.optimizer.param_groups[0]["lr"]
+        if current_lr < self.lr_target:
+            for pg in self.optimizer.param_groups:
+                pg["lr"] = min(pg["lr"] + self.lr_target / self.warmup_steps, self.lr_target)
+        else:
+            self.scheduler.step()

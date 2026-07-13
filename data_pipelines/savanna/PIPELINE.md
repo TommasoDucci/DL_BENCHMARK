@@ -69,7 +69,7 @@ ds = build_the_dataset(
 loader = torch.utils.data.DataLoader(ds, batch_size=8, num_workers=<n>, pin_memory=True)
 ```
 
-Da qui il loader va collegato allo stesso `benchmark_runner.py` / profiler di
+Da qui il loader va collegato allo stesso / profiler di
 `DS_analyzer_subset` usato per JESICA, sostituendo `BamDataset` con `ds`.
 
 ## Riferimenti per lanciare un training reale (fuori scope benchmark)
