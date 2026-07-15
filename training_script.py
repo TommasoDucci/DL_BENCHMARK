@@ -4,27 +4,30 @@ from utils.ds_v2 import BamDataset,MultiBamDataset, GenomicTokenizer
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from argparse import ArgumentParser
+import os
 import sys
 sys.append('/leonardo/home/userexternal/tducci00/DS-Analyzer/tool')
+sys.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo')
 from profiler_utils import DataStallProfiler
-
+from savanna_repo.data.data_utils import build_the_dataset
 
 if __name__ == '__main__':
-    out_dir = '/leonardo_scratch/large/userexternal/tducci00/JESICA/training/real_deal/100k'
-    contigs = ['chr' + str(x) for x in range(1, 23)]
+    #out_dir = '/leonardo_scratch/large/userexternal/tducci00/JESICA/training/real_deal/100k'
 
-    cfg = NTv3Config(
-        vocab_size=10,
-        token_embed_dim=16,
-        embed_dim=512,
-        ffn_dim=1024,
-        n_heads=8,
-        head_dim=64,
-        n_layers=6,
-        n_downsamples=5,
-        rope_base=10_000,
-        pad_token_id=0
-    )
+    #cfg = NTv3Config(
+    #    vocab_size=10,
+    #    token_embed_dim=16,
+    #    embed_dim=512,
+    #    ffn_dim=1024,
+    #    n_heads=8,
+    #    head_dim=64,
+    #    n_layers=6,
+    #    n_downsamples=5,
+    #    rope_base=10_000,
+    #    pad_token_id=0
+    #)
+    #
+    #Jesica = Core(cfg)
 
 
     def parse_args():
@@ -43,35 +46,56 @@ if __name__ == '__main__':
         parser.add_argument("--synthetic", action="store_true")
         parser.add_argument("--suffix", type=str, default=None)   # richiesto da DataStallProfiler, non passato da harness.py
         parser.add_argument("--profile", type=str, default=None)
-        args = parser.parse_args()
+        parser.add_argument("--dataset",type=str,default=None)
+        parser.add_argument("--data_pipeline",type=str,default=None)
+        parser.add_argument("--outdir_logs", type=str, default=None)
         args.world_size = int(os.environ.get("WORLD_SIZE", 1))
         
         return args
+    
 
+    def get_bam_dataset(dataset_path, outdir):
+        contigs = ['chr' + str(x) for x in range(1, 23)]
+        
+        if os.path.isdir(dataset_path):
+            bams = [b for b in os.listdir(dataset_path) if b.endswith("*.bam")]
+            baitorch_dirs = [dataset_path] * len(bams)
+        elif type(dataset_path)==list:
+            bams = [b for b in dataset_path]
+            baitorch_dirs = [os.path.dirname(b) for b in dataset_path]
+        bam_ds_list = [BamDataset(bam_path=b, baitorch_dir=baitorch_dirs[i],
+                                   contigs=contigs) for i,b in enumerate(bams)]
+        ds = MultiBamDataset(bam_ds_list, outdir)    
+
+        return ds
+    
+    def get_savanna_dataset(data_prefix):
+        ds = build_the_dataset(
+                data_prefix=data_prefix,
+                name="bench",
+                data_impl="mmap",
+                num_samples=n_batches * batch_size,
+                seq_length=4096,
+                seed=42,
+                skip_warmup=True,
+                )
+        
+        return ds
+    
     args = parse_args()
+
+    if args.synthetic:
+        from synthetic_data import SyntheticClassificationIterator
+        args.tensor_type = 'seq'          # già supportato, stesso shape di JESICA
+        args.classes = 10                  # riusato come vocab_size per getRandSeqClassificationTensor
+        train_loader = SyntheticClassificationIterator(args)
+
     profile = True if args.profile is not None else False
     
     
     ds_profiler = DataStallProfiler(args) if profile else None
 
 
-
-    Jesica = Core(cfg)
-
-    ds_GSC11 = BamDataset(bam_path='/leonardo_scratch/large/userexternal/tducci00/out_cell_lines_1/bam/GSC11.haplotagged.sorted.bam',
-                          baitorch_dir='/leonardo_scratch/large/userexternal/tducci00/JESICA/training/baitorch/GSC11',
-                          contigs=contigs)
-    ds_TS576 = BamDataset(bam_path='/leonardo_scratch/large/userexternal/tducci00/out_cell_lines_1/bam/TS576.haplotagged.sorted.bam',
-                          baitorch_dir='/leonardo_scratch/large/userexternal/tducci00/JESICA/training/baitorch/TS576',
-                          contigs=contigs)
-    ds_12089 = BamDataset(bam_path='/leonardo_scratch/large/userexternal/tducci00/out_cell_lines_2/bam/12o89.haplotagged.sorted.bam',
-                          baitorch_dir='/leonardo_scratch/large/userexternal/tducci00/JESICA/training/baitorch/12o89',
-                          contigs=contigs)
-    ds_RG1 = BamDataset(bam_path='/leonardo_scratch/large/userexternal/tducci00/out_cell_lines_2/bam/RG1.haplotagged.sorted.bam',
-                          baitorch_dir='/leonardo_scratch/large/userexternal/tducci00/JESICA/training/baitorch/RG1',
-                          contigs=contigs)
-
-    ds = MultiBamDataset(datasets=[ds_GSC11,ds_12089,ds_TS576,ds_RG1], out_dir=out_dir)
     ds_train, ds_test = ds.split(0.9)
     grad_clip = 1
     mlm_args = {'return_tensors' : 'pt'}
@@ -84,8 +108,10 @@ if __name__ == '__main__':
     scheduler = SchedulerWithWarmUp(warmup_steps=20000, lr_target=4e-4, scheduler=CosineAnnealingLR(eta_min=2e-4, optimizer=optim, T_max=50000))
     tokenizer = GenomicTokenizer()
 
-    trainer_configs = {'device' : 'cuda', 'num_workers' : 4, 'seed' : 42, 'compile' : False, 'grad_clip' : grad_clip, 'mlm_args' : mlm_args}
-    trainer = Trainer(config=trainer_configs, model=Jesica, dataset=ds_train, tokenizer=tokenizer, optimizer=optim, scheduler=scheduler, profiler=ds_profiler)
-
-    trainer.train(batch_size=64, num_steps=100000, save_interval=20000, out_dir=out_dir,
-                  eval_interval=500)
+    #trainer_configs = {'device' : 'cuda', 'num_workers' : 4, 'seed' : 42, 'compile' : False, 'grad_clip' : grad_clip, 'mlm_args' : mlm_args}
+    #trainer = Trainer(config=trainer_configs, model=Jesica, dataset=ds_train, tokenizer=tokenizer, 
+    #                  optimizer=optim, scheduler=scheduler, profiler=ds_profiler)
+    #
+    #trainer.train(batch_size=64, num_steps=100000, save_interval=20000, out_dir=out_dir,
+    #              eval_interval=500)
+                             

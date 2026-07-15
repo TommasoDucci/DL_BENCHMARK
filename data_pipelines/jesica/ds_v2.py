@@ -364,7 +364,7 @@ class GenomicTokenizer(PreTrainedTokenizer):
 
     def get_vocab(self):
         return self.vocab
-
+    
     def _tokenize(self, text):
         return list(text.upper())
 

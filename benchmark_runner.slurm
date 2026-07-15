@@ -29,7 +29,8 @@ NUM_STEPS=1000
 # ── training script + dataset da benchmarkare ──────────────────────
 # editare queste due variabili prima di ogni sbatch per switchare JESICA <-> Savanna
 OUT_DIR=foo
-TRAIN_SCRIPT=/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/jesica/train_jesica.py
+OUT_DIR_DPIPE=foo
+TRAIN_SCRIPT=/leonardo/home/userexternal/tducci00/DL_BENCHMARK/training_script.py
 DATASET_PATH=/leonardo_scratch/fast/IscrC_KREIOS/JESICA/training
 DATA_PIPELINE=foo
 ARCH=model_name
@@ -48,5 +49,6 @@ srun python harness.py \
     --prefix=${OUT_DIR} \
     --arch="$ARCH" \
     "$TRAIN_SCRIPT" \
-    "$DATASET_PATH" \
-    "$DATA_PIPELINE"
+    --dataset "$DATASET_PATH" \
+    --data_pipeline "$DATA_PIPELINE" \
+    --outdir_logs "$OUT_DIR_DPIPE"

@@ -12,6 +12,9 @@ import random
 import time
 from functools import partial
 from types import SimpleNamespace
+import sys
+sys.path.append("/leonardo/home/userexternal/tducci00/DS-Analyzer/tool")
+from synthetic_data import SyntheticClassificationIterator
 
 import torch
 import torch.distributed as dist
@@ -100,12 +103,9 @@ class Trainer:
             ).item())
         self.model.train()
         return sum(losses) / len(losses) if losses else float("nan")
-
-    # ── loop di training ──────────────────────────────────────────────────────
-    def train(self, batch_size, num_steps, grad_accum_steps=1,
-              eval_interval=500, eval_steps=50, save_interval=2_000,
-              out_dir="checkpoints", use_wandb=False, project_name=None):
-
+    
+    def init_train(self, use_wandb, project_name, batch_size, out_dir, num_steps, grad_accum_steps,
+                   split = 0.9):
         self.history = {"train_loss": [], "val_loss": [], "val_step": []}
         profile = self.profiler is not None
 
@@ -123,32 +123,46 @@ class Trainer:
         ds_train, ds_val = self.dataset.split(0.9)
 
         random.seed(self.config.seed + self.rank)
-        torch.manual_seed(self.config.seed + self.rank) #wrap everything before initialyzing data loader in a func
-        collate = partial(_collate_fn, tokenizer=self.tokenizer, collator=self.collator) 
-        train_loader = DataLoader(                                                      
-            ds_train,
-            batch_size=batch_size,
-            num_workers=self.config.num_workers,
-            pin_memory=True,
-            collate_fn=collate,
-            multiprocessing_context='spawn' if self.config.num_workers > 0 else None,
+        torch.manual_seed(self.config.seed + self.rank)
+        collate = partial(_collate_fn, tokenizer=self.tokenizer, collator=self.collator)
+
+        return profile, ds_train, ds_val, collate
+
+    def logging(self, step, use_wandb, num_steps, loss_accum,profile):
+        ms = (time.perf_counter() - self.t0) * 100  # 1000 ms / 10 steps
+        self.t0 = time.perf_counter()
+        current_lr = self.optimizer.param_groups[0]["lr"]
+        print(f"step {step:6d}/{num_steps} | loss {loss_accum:.4f} "
+              f"| lr {current_lr:.2e} | {ms:.1f} ms/step")
+        self.history["train_loss"].append(loss_accum)
+        if use_wandb:
+            import wandb
+            wandb.log({"train/loss": loss_accum, "train/lr": current_lr}, step=step)
+        if profile:
+            self.profiler.sample_gpu()
+        return
+
+    def save_checkpoint(self,step,out_dir):
+        torch.save(
+            {"step": step,
+             "model":     self.raw_model.state_dict(),
+             "optimizer": self.optimizer.state_dict()},
+            os.path.join(out_dir, f"ckpt_{step:07d}.pt"),
         )
+        return
 
-        val_loader = DataLoader(
-            ds_val,
-            batch_size=batch_size,
-            num_workers=self.config.num_workers,
-            pin_memory=True,
-            collate_fn=collate,
-            multiprocessing_context='spawn' if self.config.num_workers > 0 else None,
-        )
+    def eval(self,step,val_loader,eval_steps,use_wandb):
+            val_loss = self._estimate_loss(val_loader, eval_steps)
+            print(f"  → val loss: {val_loss:.4f}")
+            self.history["val_loss"].append(val_loss)
+            self.history["val_step"].append(step)
+            if use_wandb:
+                import wandb
+                wandb.log({"val/loss": val_loss}, step=step)
 
-        self.model.train()
-        data_it = iter(train_loader)
-        t0      = time.perf_counter()
+            return
 
-        for step in range(1, num_steps + 1):
-
+    def fwd_bwd(self,grad_accum_steps,train_loader,profile):
             self.optimizer.zero_grad()
             loss_accum = 0.0
 
@@ -156,10 +170,10 @@ class Trainer:
                 if profile:
                     self.profiler.start_data_tick()
                 try:
-                    batch = next(data_it)
+                    batch = next(self.data_it)
                 except StopIteration:
-                    data_it = iter(train_loader)
-                    batch   = next(data_it)
+                    self.data_it = iter(train_loader)
+                    batch        = next(self.data_it)
                 if profile:
                     self.profiler.stop_data_tick()
 
@@ -174,8 +188,8 @@ class Trainer:
                     torch.cuda.synchronize()
                     self.profiler.stop_memcpy_tick()
 
-                sync_ctx = contextlib.nullcontext() if (            #remember: wrap forward backward 
-                    not self.ddp or micro == grad_accum_steps - 1   #in a func
+                sync_ctx = contextlib.nullcontext() if (            
+                    not self.ddp or micro == grad_accum_steps - 1   
                 ) else self.model.no_sync()
 
                 with sync_ctx:
@@ -205,37 +219,52 @@ class Trainer:
             self.optimizer.step()
             if self.scheduler is not None:
                 self.scheduler.step()
+            
+            return loss_accum
 
-            # ── logging ─────────────────────────────────────────────────────── make it a function later
+    # ── loop di training ──────────────────────────────────────────────────────
+    def train(self, batch_size, num_steps, grad_accum_steps=1,
+              eval_interval=500, eval_steps=50, save_interval=2_000,
+              out_dir="checkpoints", use_wandb=False, project_name=None):
+
+        profile, ds_train, ds_val, collate = self.init_train(use_wandb, project_name, 
+                                                    batch_size, out_dir, num_steps, 
+                                                    grad_accum_steps, split = 0.9)
+
+        train_loader = DataLoader(                                                      
+            ds_train,
+            batch_size=batch_size,
+            num_workers=self.config.num_workers,
+            pin_memory=True,
+            collate_fn=collate,
+            multiprocessing_context='spawn' if self.config.num_workers > 0 else None,
+        )
+
+        val_loader = DataLoader(
+            ds_val,
+            batch_size=batch_size,
+            num_workers=self.config.num_workers,
+            pin_memory=True,
+            collate_fn=collate,
+            multiprocessing_context='spawn' if self.config.num_workers > 0 else None,
+        )
+
+        self.model.train()
+        self.data_it = iter(train_loader)
+        self.t0      = time.perf_counter()
+
+        for step in range(1, num_steps + 1):
+            loss_accum = self.fwd_bwd(grad_accum_steps,train_loader,profile)
+
+            # ── logging ───────────────────────────────────────────────────────
             if self.master and step % 10 == 0:
-                ms = (time.perf_counter() - t0) * 100  # 1000 ms / 10 steps
-                t0 = time.perf_counter()
-                current_lr = self.optimizer.param_groups[0]["lr"]
-                print(f"step {step:6d}/{num_steps} | loss {loss_accum:.4f} "
-                      f"| lr {current_lr:.2e} | {ms:.1f} ms/step")
-                self.history["train_loss"].append(loss_accum)
-                if use_wandb:
-                    import wandb
-                    wandb.log({"train/loss": loss_accum, "train/lr": current_lr}, step=step)
-
-            # ── eval ────────────────────────────────────────────────────────── make it a function later
+                self.logging(step, use_wandb, num_steps, loss_accum, profile)
+            # ── eval ──────────────────────────────────────────────────────────
             if self.master and step % eval_interval == 0:
-                val_loss = self._estimate_loss(val_loader, eval_steps)
-                print(f"  → val loss: {val_loss:.4f}")
-                self.history["val_loss"].append(val_loss)
-                self.history["val_step"].append(step)
-                if use_wandb:
-                    import wandb
-                    wandb.log({"val/loss": val_loss}, step=step)
-
-            # ── checkpoint ──────────────────────────────────────────────────── make it a function later
+                self.eval(step,val_loader,eval_steps,use_wandb)
+            # ── checkpoint ──────────────────────────────────────────────────── 
             if self.master and step % save_interval == 0:
-                torch.save(
-                    {"step": step,
-                     "model":     self.raw_model.state_dict(),
-                     "optimizer": self.optimizer.state_dict()},
-                    os.path.join(out_dir, f"ckpt_{step:07d}.pt"),
-                )
+                self.save_checkpoint(step,save_interval,out_dir)
 
         if self.ddp:
             dist.destroy_process_group()
@@ -250,6 +279,28 @@ class Trainer:
         self.optimizer.load_state_dict(ckpt["optimizer"])
         print(f"Loaded checkpoint from step {ckpt['step']}")
         return ckpt["step"]
+    
+    def synthetic_run(self, batch_size, num_steps):
+
+        args = SimpleNamespace(**{"precreate" : False,"batch_size": batch_size, "num_minibatches": num_steps,
+                                   "tensor_type": "seq", "tokenizer" : self.tokenizer, "mask_rate" : 0.15,
+                                   "local_rank" : self.profiler.args.local_rank})
+
+        loader = SyntheticClassificationIterator(args)
+
+        self.model.train()
+        self.data_it = iter(loader)
+        self.t0      = time.perf_counter()
+
+        for step in range(1, num_steps + 1):
+            loss_accum = self.fwd_bwd(1,loader,True)
+            # ── logging ───────────────────────────────────────────────────────
+            if self.master and step % 10 == 0:
+                self.logging(step, False, num_steps, loss_accum, True)
+        
+        if self.ddp:
+            dist.destroy_process_group()
+        
 
 
 class SchedulerWithWarmUp:
