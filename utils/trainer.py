@@ -224,7 +224,7 @@ class Trainer:
 
     # ── loop di training ──────────────────────────────────────────────────────
     def train(self, batch_size, num_steps, grad_accum_steps=1,
-              eval_interval=500, eval_steps=50, save_interval=2_000,
+              eval_interval=None, eval_steps=50, save_interval=None,
               out_dir="checkpoints", use_wandb=False, project_name=None):
 
         profile, ds_train, ds_val, collate = self.init_train(use_wandb, project_name, 
@@ -260,11 +260,13 @@ class Trainer:
             if self.master and step % 10 == 0:
                 self.logging(step, use_wandb, num_steps, loss_accum, profile)
             # ── eval ──────────────────────────────────────────────────────────
-            if self.master and step % eval_interval == 0:
-                self.eval(step,val_loader,eval_steps,use_wandb)
+            if eval_interval is not None:
+                if self.master and step % eval_interval == 0:
+                    self.eval(step,val_loader,eval_steps,use_wandb)
             # ── checkpoint ──────────────────────────────────────────────────── 
-            if self.master and step % save_interval == 0:
-                self.save_checkpoint(step,save_interval,out_dir)
+            if save_interval is not None:
+                if self.master and step % save_interval == 0:
+                    self.save_checkpoint(step,save_interval,out_dir)
 
         if self.ddp:
             dist.destroy_process_group()

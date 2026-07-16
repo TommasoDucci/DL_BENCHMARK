@@ -4,6 +4,7 @@ from utils.ds_v2 import BamDataset,MultiBamDataset, GenomicTokenizer
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from argparse import ArgumentParser
+from types import SimpleNamespace
 import os
 import sys
 sys.append('/leonardo/home/userexternal/tducci00/DS-Analyzer/tool')
@@ -45,7 +46,7 @@ if __name__ == '__main__':
         parser.add_argument("--epochs", type=int, default=1)
         parser.add_argument("--synthetic", action="store_true")
         parser.add_argument("--suffix", type=str, default=None)   # richiesto da DataStallProfiler, non passato da harness.py
-        parser.add_argument("--profile", type=str, default=None)
+        parser.add_argument("--profile", type=str, action="store_true")
         parser.add_argument("--dataset",type=str,default=None)
         parser.add_argument("--data_pipeline",type=str,default=None)
         parser.add_argument("--outdir_logs", type=str, default=None)
@@ -69,12 +70,12 @@ if __name__ == '__main__':
 
         return ds
     
-    def get_savanna_dataset(data_prefix):
+    def get_savanna_dataset(data_prefix,batch_size,num_mini_batches):
         ds = build_the_dataset(
                 data_prefix=data_prefix,
                 name="bench",
                 data_impl="mmap",
-                num_samples=n_batches * batch_size,
+                num_samples=num_mini_batches * batch_size,
                 seq_length=4096,
                 seed=42,
                 skip_warmup=True,
@@ -83,35 +84,58 @@ if __name__ == '__main__':
         return ds
     
     args = parse_args()
-
+    model = 'foo'
+    profile = args.profile
+    
+    #instance DataStallProfiler
+    if profile:
+        profiler_args = SimpleNamespace(**{'suffix' : args.suffix, 'local_rank' : args.local_rank, 'synthetic' : args.synthetic, 
+                                           'num_minibatches' : args.num_minibatches})
+        profiler = DataStallProfiler(profiler_args)
+    else:
+        profiler = None
+    
     if args.synthetic:
-        from synthetic_data import SyntheticClassificationIterator
-        args.tensor_type = 'seq'          # già supportato, stesso shape di JESICA
-        args.classes = 10                  # riusato come vocab_size per getRandSeqClassificationTensor
-        train_loader = SyntheticClassificationIterator(args)
-
-    profile = True if args.profile is not None else False
-    
-    
-    ds_profiler = DataStallProfiler(args) if profile else None
-
-
-    ds_train, ds_test = ds.split(0.9)
-    grad_clip = 1
-    mlm_args = {'return_tensors' : 'pt'}
-    optim = AdamW(
-        Jesica.parameters(),
+        optim = AdamW(
+        model.parameters(),
         lr=1e-4,
         betas=(0.9, 0.98),
         weight_decay=0.03
-    )
-    scheduler = SchedulerWithWarmUp(warmup_steps=20000, lr_target=4e-4, scheduler=CosineAnnealingLR(eta_min=2e-4, optimizer=optim, T_max=50000))
-    tokenizer = GenomicTokenizer()
+        )
+        scheduler = SchedulerWithWarmUp(warmup_steps=20000, lr_target=4e-4, scheduler=CosineAnnealingLR(eta_min=2e-4, optimizer=optim, T_max=50000))
+        tokenizer = GenomicTokenizer()
+        mlm_args = {'return_tensors' : 'pt'}
 
-    #trainer_configs = {'device' : 'cuda', 'num_workers' : 4, 'seed' : 42, 'compile' : False, 'grad_clip' : grad_clip, 'mlm_args' : mlm_args}
-    #trainer = Trainer(config=trainer_configs, model=Jesica, dataset=ds_train, tokenizer=tokenizer, 
-    #                  optimizer=optim, scheduler=scheduler, profiler=ds_profiler)
-    #
-    #trainer.train(batch_size=64, num_steps=100000, save_interval=20000, out_dir=out_dir,
-    #              eval_interval=500)
-                             
+
+        trainer_configs = {'device' : 'cuda', 'num_workers' : 4, 'seed' : 42, 'compile' : False, 'grad_clip' : 1, 'mlm_args' : mlm_args}
+        trainer = Trainer(config=trainer_configs, model=model, dataset=None, tokenizer=tokenizer, 
+                      optimizer=optim, scheduler=scheduler, profiler=profiler)
+        trainer.synthetic_run(args.batch_size, num_steps=args.num_minibathces)
+    else: 
+
+        if args.data_pipeline == 'jesica':
+            logs_jesica_dir = args.outdir_logs + "/logs_jesica"
+            os.makedirs(logs_jesica_dir, exist_ok = True)
+            ds = get_bam_dataset(args.dataset, args.outdir_logs)
+            ds_train, ds_test = ds.split(0.9)
+            out_dir = logs_jesica_dir
+        
+        elif args.data_pipeline == 'savanna':
+            ds_train = get_savanna_dataset(args.dataset,args.batch_size,args.num_minibatches)
+
+        optim = AdamW(
+        model.parameters(),
+        lr=1e-4,
+        betas=(0.9, 0.98),
+        weight_decay=0.03
+        )
+        scheduler = SchedulerWithWarmUp(warmup_steps=20000, lr_target=4e-4, scheduler=CosineAnnealingLR(eta_min=2e-4, optimizer=optim, T_max=50000))
+        tokenizer = GenomicTokenizer()
+        mlm_args = {'return_tensors' : 'pt'}
+
+
+        trainer_configs = {'device' : 'cuda', 'num_workers' : args.workers, 'seed' : 42, 'compile' : False, 'grad_clip' : 1, 'mlm_args' : mlm_args}
+        trainer = Trainer(config=trainer_configs, model=model, dataset=ds_train, tokenizer=tokenizer, 
+                      optimizer=optim, scheduler=scheduler, profiler=profiler)
+        trainer.train(batch_size=args.batch_size, num_steps=args.num_minibatches, save_interval=None, out_dir=out_dir,
+                eval_interval=None)
