@@ -268,6 +268,8 @@ class Trainer:
                 if self.master and step % save_interval == 0:
                     self.save_checkpoint(step,save_interval,out_dir)
 
+        if profile:
+            self.profiler.stop_profiler()
         if self.ddp:
             dist.destroy_process_group()
         if self.master and use_wandb:
@@ -299,7 +301,9 @@ class Trainer:
             # ── logging ───────────────────────────────────────────────────────
             if self.master and step % 10 == 0:
                 self.logging(step, False, num_steps, loss_accum, True)
-        
+
+        if self.profiler is not None:
+            self.profiler.stop_profiler()
         if self.ddp:
             dist.destroy_process_group()
         
@@ -319,3 +323,13 @@ class SchedulerWithWarmUp:
                 pg["lr"] = min(pg["lr"] + self.lr_target / self.warmup_steps, self.lr_target)
         else:
             self.scheduler.step()
+
+
+#loader = DataLoader(
+#    ds_train,
+#    batch_size=batch_size,
+#    num_workers=num_workers,
+#    pin_memory=True,
+#    shuffle=False,   # lo shuffling lo fa già SequenceDataset internamente via shuffle_idx
+#    collate_fn=collate_savanna,
+#)

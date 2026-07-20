@@ -14,8 +14,12 @@ Legge le read via `BamDataset._make_intervals` (stesso binning a 4096 usato in J
 basi + strand + metilazione e scrive righe `{"text": ...}`:
 - strand: `+` / `-` come primo carattere
 - basi: `A`, `C`, `T`, `G`
-- metilazione: `5mC` → rimappato a `m` (il CharLevelTokenizer di Savanna non riconosce token
-  multi-carattere come `5mC`)
+- metilazione: token `5mC` scritto per intero (nessuna rimappatura a singolo carattere — vedi
+  tokenizer custom al punto 2)
+- `--pad_length` (default 4096): padda ogni read a lunghezza fissa con token `[PAD]` — un
+  sample = una read, niente concatenazione cross-read lato `SequenceDataset`
+- `--mask_rate` (default None): se impostato, applica masking statico a preprocessing-time
+  (alternativa al dynamic masking runtime del collator MLM — vedi punto 3/decisione aperta)
 
 ```bash
 python data_prepare/savanna/bam_to_jsonl.py \
@@ -29,11 +33,25 @@ python data_prepare/savanna/bam_to_jsonl.py \
 
 Script: `savanna_repo/savanna/tools/preprocess_data.py`
 
+Tokenizer da usare: **`GenomicCharTokenizer`**, custom, aggiunto in
+`savanna_repo/savanna/savanna/tokenizer/tokenizer.py` (non upstream Savanna — file tracciato
+come modificato in git, non sovrascrivere con un `git checkout`/pull del repo originale).
+**Non usare più `CharLevelTokenizer`** per questa pipeline: era il tokenizer byte-level generico
+di Savanna (vocab 512, un id per byte grezzo), sostituito perché non condivideva il vocab-space
+con JESICA.
+
+`GenomicCharTokenizer` replica esattamente il vocabolario a 10 simboli di `GenomicTokenizer`
+(JESICA, `data_pipelines/jesica/ds_v2.py`): `[PAD]`, `[MASK]`, `[UNK]`, `+`, `-`, `A`, `C`, `T`,
+`G`, `5mC` (id 0-9). Il `.tokenize()` fa greedy-match sui token multi-carattere (`5mC`, `[PAD]`,
+`[MASK]`) prima dei singoli caratteri, per non spezzettarli. **Effetto**: i `.bin`/`.idx` di
+Savanna finiscono già nello stesso id-space del `GenomicTokenizer` di JESICA — niente
+conversione/rimappatura vocabolario necessaria a valle, nel training loop.
+
 ```bash
 python tools/preprocess_data.py \
   --input <output.jsonl> \
   --jsonl-keys text \
-  --tokenizer-type CharLevelTokenizer \
+  --tokenizer-type GenomicCharTokenizer \
   --output-prefix <prefix> \
   --dataset-impl mmap \
   --workers <n>
@@ -42,9 +60,10 @@ python tools/preprocess_data.py \
 Note:
 - `lmd.Reader` (lm_dataformat) legge JSONL plain senza bisogno di patchare `yield_from_files` —
   provare direttamente così prima di modificare il parsing.
-- `CharLevelTokenizer` è byte-level puro (`np.fromstring(text, dtype=np.uint8)`), vocab fisso a
-  512 — non serve vocab-file/merge-file.
-- Output: `<prefix>_text_CharLevelTokenizer_document.bin` / `.idx`.
+- `--tokenizer-type` è validato da un `choices=[...]` esplicito in `preprocess_data.py`
+  (`get_args()`) — `GenomicCharTokenizer` è stato aggiunto alla lista, altrimenti argparse
+  rifiuta il valore prima ancora di chiamare `build_tokenizer`.
+- Output: `<prefix>_text_GenomicCharTokenizer_document.bin` / `.idx`.
 
 ## 3. Fetch + batching, senza train.py/DeepSpeed
 
@@ -71,6 +90,16 @@ loader = torch.utils.data.DataLoader(ds, batch_size=8, num_workers=<n>, pin_memo
 
 Da qui il loader va collegato allo stesso / profiler di
 `DS_analyzer_subset` usato per JESICA, sostituendo `BamDataset` con `ds`.
+
+`SequenceDataset.__getitem__` restituisce `{"text": np.array(sample, dtype=int64)}` — id già
+tokenizzati con `GenomicCharTokenizer` (punto 2), quindi già nello stesso vocab-space (0-9) del
+`GenomicTokenizer` di JESICA. Il collate_fn usato per JESICA (`utils/trainer.py:_collate_fn`)
+chiama `tokenizer.convert_tokens_to_ids(seq)` su liste di token-stringa — per il branch Savanna
+va bypassato quel passaggio (i dati sono già id interi) e servito un collate_fn dedicato che
+impacchetta direttamente gli array `"text"` per il collator MLM. **Decisione ancora aperta**: se
+mantenere il masking statico di `bam_to_jsonl.py --mask_rate` per Savanna, o mascherare a
+runtime via `DataCollatorForLanguageModeling` come fa già JESICA (uniformità fra le due
+pipeline) — da chiudere prima di scrivere il collate_fn.
 
 ## Riferimenti per lanciare un training reale (fuori scope benchmark)
 

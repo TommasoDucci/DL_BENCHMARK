@@ -1,16 +1,17 @@
 from utils.trainer import Trainer, SchedulerWithWarmUp
 from utils.ntv3 import NTv3Config, Core
-from utils.ds_v2 import BamDataset,MultiBamDataset, GenomicTokenizer
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from argparse import ArgumentParser
 from types import SimpleNamespace
 import os
 import sys
-sys.append('/leonardo/home/userexternal/tducci00/DS-Analyzer/tool')
-sys.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo')
+sys.path.append('/leonardo/home/userexternal/tducci00/DS-Analyzer/tool')
+sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/jesica')
+sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo/savanna')
+from ds_v2 import BamDataset, MultiBamDataset, GenomicTokenizer
 from profiler_utils import DataStallProfiler
-from savanna_repo.data.data_utils import build_the_dataset
+from savanna.data.data_utils import build_the_dataset
 
 if __name__ == '__main__':
     #out_dir = '/leonardo_scratch/large/userexternal/tducci00/JESICA/training/real_deal/100k'
@@ -46,12 +47,13 @@ if __name__ == '__main__':
         parser.add_argument("--epochs", type=int, default=1)
         parser.add_argument("--synthetic", action="store_true")
         parser.add_argument("--suffix", type=str, default=None)   # richiesto da DataStallProfiler, non passato da harness.py
-        parser.add_argument("--profile", type=str, action="store_true")
+        parser.add_argument("--profile", action="store_true")
         parser.add_argument("--dataset",type=str,default=None)
         parser.add_argument("--data_pipeline",type=str,default=None)
         parser.add_argument("--outdir_logs", type=str, default=None)
+        args = parser.parse_args()
         args.world_size = int(os.environ.get("WORLD_SIZE", 1))
-        
+
         return args
     
 
@@ -79,8 +81,11 @@ if __name__ == '__main__':
                 seq_length=4096,
                 seed=42,
                 skip_warmup=True,
+                # ogni read è già paddata a 4096 in bam_to_jsonl.py: senza questo,
+                # SequenceDataset concatena documenti/read adiacenti per riempire seq_length
+                enforce_sample_length=4096,
                 )
-        
+
         return ds
     
     args = parse_args()
@@ -110,17 +115,20 @@ if __name__ == '__main__':
         trainer_configs = {'device' : 'cuda', 'num_workers' : 4, 'seed' : 42, 'compile' : False, 'grad_clip' : 1, 'mlm_args' : mlm_args}
         trainer = Trainer(config=trainer_configs, model=model, dataset=None, tokenizer=tokenizer, 
                       optimizer=optim, scheduler=scheduler, profiler=profiler)
-        trainer.synthetic_run(args.batch_size, num_steps=args.num_minibathces)
+        trainer.synthetic_run(args.batch_size, num_steps=args.num_minibatches)
     else: 
 
         if args.data_pipeline == 'jesica':
             logs_jesica_dir = args.outdir_logs + "/logs_jesica"
             os.makedirs(logs_jesica_dir, exist_ok = True)
+            out_dir = logs_jesica_dir
             ds = get_bam_dataset(args.dataset, args.outdir_logs)
             ds_train, ds_test = ds.split(0.9)
-            out_dir = logs_jesica_dir
         
         elif args.data_pipeline == 'savanna':
+            logs_savanna_dir = args.outdir_logs + "/logs_savanna"
+            os.makedirs(logs_savanna_dir, exist_ok = True)
+            out_dir = logs_savanna_dir
             ds_train = get_savanna_dataset(args.dataset,args.batch_size,args.num_minibatches)
 
         optim = AdamW(

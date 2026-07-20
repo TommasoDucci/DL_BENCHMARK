@@ -85,6 +85,7 @@ def get_args():
             "GPT2BPETokenizer",
             "CharLevelTokenizer",
             "TiktokenTokenizer",
+            "GenomicCharTokenizer",
         ],
         help="What type of tokenizer to use.",
     )

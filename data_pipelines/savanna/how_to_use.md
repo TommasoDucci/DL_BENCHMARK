@@ -9,12 +9,12 @@ python data_prepare/savanna/bam_to_jsonl.py \
 python data_pipelines/savanna/savanna_repo/savanna/tools/preprocess_data.py \
   --input <output.jsonl> \
   --jsonl-keys text \
-  --tokenizer-type CharLevelTokenizer \
+  --tokenizer-type GenomicCharTokenizer \
   --output-prefix <prefix> \
   --dataset-impl mmap \
   --workers <n>
 
-L'output finale è <prefix>_text_CharLevelTokenizer_document.bin + .idx
+L'output finale è <prefix>_text_GenomicCharTokenizer_document.bin + .idx
 
 # Usare pipeline in uno script 
 import sys
@@ -23,7 +23,7 @@ from savanna.data.data_utils import build_the_dataset
 import torch
 
 ds = build_the_dataset(
-    data_prefix="<prefix>_text_CharLevelTokenizer_document",  # stesso prefisso usato in preprocess_data.py
+    data_prefix="<prefix>_text_GenomicCharTokenizer_document",  # stesso prefisso usato in preprocess_data.py
     name="bench",
     data_impl="mmap",
     num_samples=n_batches * batch_size,

@@ -26,11 +26,11 @@ OUT_DIR=foo
 
 for b in "${BAMS[@]}"; do
 
-    python DL_BENCHMARK/data_prepare/jessica/make_baitorch.py \
-  --bam_path ${b} \
-  --contigs canon \
-  --bin_size 4096 \
-  --min_length_x_bin 800 \
-  --workers ${SLURM_CPUS_PER_TASK}
+    python ${DL_BENCHMARK}/data_prepare/jessica/make_baitorch.py \
+      --bam_path ${b} \
+      --contigs canon \
+      --bin_size 4096 \
+      --min_length_x_bin 800 \
+      --workers ${SLURM_CPUS_PER_TASK}
 
 done

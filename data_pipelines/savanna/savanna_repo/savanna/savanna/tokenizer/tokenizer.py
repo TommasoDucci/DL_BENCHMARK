@@ -36,6 +36,8 @@ def build_tokenizer(args):
     elif args.tokenizer_type.lower() == "TiktokenTokenizer".lower():
         assert args.vocab_file is not None
         tokenizer = TiktokenTokenizer(args.vocab_file)
+    elif args.tokenizer_type.lower() == "GenomicCharTokenizer".lower():
+        tokenizer = GenomicCharTokenizer()
     else:
         raise NotImplementedError("{} tokenizer is not " "implemented.".format(args.tokenizer_type))
 
@@ -371,3 +373,51 @@ class TiktokenTokenizer(AbstractTokenizer):
     @property
     def pad(self):
         raise NotImplementedError
+
+
+class GenomicCharTokenizer(AbstractTokenizer):
+    """Character-level tokenizer with same vocabulary as GenomicTokenizer (JESICA)."""
+
+    def __init__(self):
+        name = "GenomicCharTokenizer"
+        super().__init__(name)
+        self._vocab = {"[PAD]": 0, "[MASK]": 1, "[UNK]": 2, "+": 3, "-": 4,
+                       "A": 5, "C": 6, "T": 7, "G": 8, "5mC": 9}
+        self._inv_vocab = {v: k for k, v in self._vocab.items()}
+        self.pad_id = self._vocab["[PAD]"]
+
+    @property
+    def vocab_size(self):
+        return len(self._vocab)
+
+    @property
+    def vocab(self):
+        return self._vocab
+
+    @property
+    def inv_vocab(self):
+        return self._inv_vocab
+
+    def tokenize(self, text: str):
+        # token multi-carattere prima dei singoli caratteri, altrimenti "5mC"/"[PAD]"/"[MASK]"
+        # verrebbero spezzati carattere per carattere
+        multichar_tokens = sorted((t for t in self._vocab if len(t) > 1), key=len, reverse=True)
+        ids = []
+        i = 0
+        while i < len(text):
+            for tok in multichar_tokens:
+                if text.startswith(tok, i):
+                    ids.append(self._vocab[tok])
+                    i += len(tok)
+                    break
+            else:
+                ids.append(self._vocab.get(text[i], self._vocab["[UNK]"]))
+                i += 1
+        return ids
+
+    def detokenize(self, token_ids):
+        return "".join(self._inv_vocab.get(i, "[UNK]") for i in token_ids)
+
+    @property
+    def pad(self):
+        return self.pad_id
