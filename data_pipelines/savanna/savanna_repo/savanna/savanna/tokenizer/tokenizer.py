@@ -385,6 +385,7 @@ class GenomicCharTokenizer(AbstractTokenizer):
                        "A": 5, "C": 6, "T": 7, "G": 8, "5mC": 9}
         self._inv_vocab = {v: k for k, v in self._vocab.items()}
         self.pad_id = self._vocab["[PAD]"]
+        self.mask_id = self._vocab["[MASK]"]
 
     @property
     def vocab_size(self):

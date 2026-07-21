@@ -975,3 +975,5 @@ def pad_to_multiple(d: int, multiple: int = 16) -> int:
         return d
     padding = multiple - remainder
     return d + padding
+
+

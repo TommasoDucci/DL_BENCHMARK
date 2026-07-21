@@ -14,7 +14,11 @@ from functools import partial
 from types import SimpleNamespace
 import sys
 sys.path.append("/leonardo/home/userexternal/tducci00/DS-Analyzer/tool")
+sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna")
+from savanna_overrides_utils import savanna_mlm_fwdbwd, collate_savanna
 from synthetic_data import SyntheticClassificationIterator
+from profiler_utils import DataStallProfiler
+
 
 import torch
 import torch.distributed as dist
@@ -36,7 +40,8 @@ class Trainer:
     def get_config_keys():
         return ("device", "num_workers", "seed", "mlm_args", "grad_clip", "compile")
 
-    def __init__(self, config, model, dataset, tokenizer, optimizer, scheduler=None, profiler = None):
+    def __init__(self, config, model, dataset, tokenizer, optimizer, scheduler=None, 
+                 profiler: DataStallProfiler | None = None):
         self.config    = SimpleNamespace(**config)
         self.model     = model
         self.dataset   = dataset
@@ -120,13 +125,15 @@ class Trainer:
                 )
 
         random.seed(self.config.seed)
-        ds_train, ds_val = self.dataset.split(0.9)
-
         random.seed(self.config.seed + self.rank)
         torch.manual_seed(self.config.seed + self.rank)
         collate = partial(_collate_fn, tokenizer=self.tokenizer, collator=self.collator)
 
-        return profile, ds_train, ds_val, collate
+        if split is not None:
+            ds_train, ds_val = self.dataset.split(split)
+            return profile, ds_train, ds_val, collate
+        else:
+            return profile, self.dataset, None, collate
 
     def logging(self, step, use_wandb, num_steps, loss_accum,profile):
         ms = (time.perf_counter() - self.t0) * 100  # 1000 ms / 10 steps
@@ -225,7 +232,7 @@ class Trainer:
     # ── loop di training ──────────────────────────────────────────────────────
     def train(self, batch_size, num_steps, grad_accum_steps=1,
               eval_interval=None, eval_steps=50, save_interval=None,
-              out_dir="checkpoints", use_wandb=False, project_name=None):
+              out_dir="checkpoints", use_wandb=False, project_name=None, logging = True):
 
         profile, ds_train, ds_val, collate = self.init_train(use_wandb, project_name, 
                                                     batch_size, out_dir, num_steps, 
@@ -257,7 +264,7 @@ class Trainer:
             loss_accum = self.fwd_bwd(grad_accum_steps,train_loader,profile)
 
             # ── logging ───────────────────────────────────────────────────────
-            if self.master and step % 10 == 0:
+            if (self.master) and (step % 10 == 0) and (logging):
                 self.logging(step, use_wandb, num_steps, loss_accum, profile)
             # ── eval ──────────────────────────────────────────────────────────
             if eval_interval is not None:
@@ -285,6 +292,10 @@ class Trainer:
         return ckpt["step"]
     
     def synthetic_run(self, batch_size, num_steps):
+        self.history = {"train_loss": [], "val_loss": [], "val_step": []}
+
+        random.seed(self.config.seed + self.rank)
+        torch.manual_seed(self.config.seed + self.rank)
 
         args = SimpleNamespace(**{"precreate" : False,"batch_size": batch_size, "num_minibatches": num_steps,
                                    "tensor_type": "seq", "tokenizer" : self.tokenizer, "mask_rate" : 0.15,
@@ -306,7 +317,53 @@ class Trainer:
             self.profiler.stop_profiler()
         if self.ddp:
             dist.destroy_process_group()
-        
+
+def train_savanna(trainer, profile, batch_size,
+                  num_steps, grad_accum_steps=1, save_interval=None,
+                  out_dir="checkpoints", use_wandb=False, project_name=None,logging = True):
+
+    if project_name is None:
+        project_name = 'savanna'
+
+    profile, ds_train, _, collate = trainer.init_train(use_wandb, project_name,
+                                                            batch_size, out_dir, num_steps,
+                                                            grad_accum_steps, split = None)
+    loader = DataLoader(ds_train,
+                        batch_size=batch_size,
+                        num_workers=trainer.config.num_workers,
+                        pin_memory=True,
+                        collate_fn=collate_savanna,
+                        multiprocessing_context='spawn' if trainer.config.num_workers > 0 else None,
+                        shuffle = False
+                        )
+    pad_id = trainer.tokenizer.pad_id
+    mask_id = trainer.tokenizer.mask_id
+
+    trainer.model.train()
+    trainer.data_it = iter(loader)
+    trainer.t0      = time.perf_counter()
+    
+
+    for step in range(1, num_steps + 1):
+        loss_accum = savanna_mlm_fwdbwd(trainer,loader,pad_id,mask_id, grad_accum_steps, profile)
+
+        # ── logging ───────────────────────────────────────────────────────
+        if (trainer.master) and (step % 10 == 0) and logging:
+            trainer.logging(step, use_wandb, num_steps, loss_accum, profile)
+        # ── eval ──────────────────────────────────────────────────────────
+        #skipped
+        # ── checkpoint ──────────────────────────────────────────────────── 
+        if save_interval is not None:
+            if trainer.master and step % save_interval == 0:
+                trainer.save_checkpoint(step,save_interval,out_dir)
+
+    if profile:
+        trainer.profiler.stop_profiler()
+    if trainer.ddp:
+        dist.destroy_process_group()
+    if trainer.master and use_wandb:
+        import wandb
+        wandb.finish()
 
 
 class SchedulerWithWarmUp:
@@ -324,12 +381,3 @@ class SchedulerWithWarmUp:
         else:
             self.scheduler.step()
 
-
-#loader = DataLoader(
-#    ds_train,
-#    batch_size=batch_size,
-#    num_workers=num_workers,
-#    pin_memory=True,
-#    shuffle=False,   # lo shuffling lo fa già SequenceDataset internamente via shuffle_idx
-#    collate_fn=collate_savanna,
-#)

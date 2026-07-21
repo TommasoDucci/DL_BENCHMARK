@@ -18,8 +18,9 @@ basi + strand + metilazione e scrive righe `{"text": ...}`:
   tokenizer custom al punto 2)
 - `--pad_length` (default 4096): padda ogni read a lunghezza fissa con token `[PAD]` — un
   sample = una read, niente concatenazione cross-read lato `SequenceDataset`
-- `--mask_rate` (default None): se impostato, applica masking statico a preprocessing-time
-  (alternativa al dynamic masking runtime del collator MLM — vedi punto 3/decisione aperta)
+
+Nessun masking qui: il masking MLM è dinamico, a runtime nel training loop (punto 3) — non più
+statico a preprocessing time (rimosso il vecchio `--mask_rate`, vedi git history se serve).
 
 ```bash
 python data_prepare/savanna/bam_to_jsonl.py \
@@ -77,15 +78,19 @@ import torch
 from savanna.data.data_utils import build_the_dataset
 
 ds = build_the_dataset(
-    data_prefix="<prefix>_text_CharLevelTokenizer_document",
+    data_prefix="<prefix>_text_GenomicCharTokenizer_document",
     name="bench",
     data_impl="mmap",
     num_samples=<n_batches * batch_size>,
     seq_length=4096,
     seed=42,
     skip_warmup=True,
+    # ogni read è già paddata a seq_length in bam_to_jsonl.py: senza questo,
+    # SequenceDataset concatena read/documenti adiacenti per riempire seq_length
+    enforce_sample_length=4096,
 )
-loader = torch.utils.data.DataLoader(ds, batch_size=8, num_workers=<n>, pin_memory=True)
+loader = torch.utils.data.DataLoader(ds, batch_size=8, num_workers=<n>, pin_memory=True,
+                                      collate_fn=collate_savanna)
 ```
 
 Da qui il loader va collegato allo stesso / profiler di
@@ -93,13 +98,21 @@ Da qui il loader va collegato allo stesso / profiler di
 
 `SequenceDataset.__getitem__` restituisce `{"text": np.array(sample, dtype=int64)}` — id già
 tokenizzati con `GenomicCharTokenizer` (punto 2), quindi già nello stesso vocab-space (0-9) del
-`GenomicTokenizer` di JESICA. Il collate_fn usato per JESICA (`utils/trainer.py:_collate_fn`)
-chiama `tokenizer.convert_tokens_to_ids(seq)` su liste di token-stringa — per il branch Savanna
-va bypassato quel passaggio (i dati sono già id interi) e servito un collate_fn dedicato che
-impacchetta direttamente gli array `"text"` per il collator MLM. **Decisione ancora aperta**: se
-mantenere il masking statico di `bam_to_jsonl.py --mask_rate` per Savanna, o mascherare a
-runtime via `DataCollatorForLanguageModeling` come fa già JESICA (uniformità fra le due
-pipeline) — da chiudere prima di scrivere il collate_fn.
+`GenomicTokenizer` di JESICA. Il collate_fn di JESICA (`utils/trainer.py:_collate_fn`) chiama
+`tokenizer.convert_tokens_to_ids(seq)` su liste di token-stringa — inadatto qui, i dati sono già
+id interi. Savanna usa `collate_savanna` (`data_pipelines/savanna/savanna_overrides_utils.py`),
+che si limita a impacchettare gli array `"text"` in un tensore batchato, senza masking.
+
+**Masking MLM**: dinamico, a runtime, non nel collate_fn — stesso punto in cui lo fa Savanna
+stesso nel suo `training.py:_get_batch_mlm` (dopo il trasferimento su device, dentro il
+forward). Implementato in `savanna_overrides_utils.py`:
+- `get_mlm_masks_override` — fork di `savanna.utils.get_mlm_masks`, identica salvo
+  `mask_token_id` esposto come parametro esplicito (l'originale ha `MASK_TOKEN_ID=95`
+  hardcoded, pensato per `CharLevelTokenizer`; con `GenomicCharTokenizer` il `[MASK]` ha id 1)
+- `savanna_mlm_fwdbwd(trainer, data_loader, pad_id, mask_id, grad_accum_steps, profile)` —
+  equivalente di `Trainer.fwd_bwd` (`utils/trainer.py`) per il branch Savanna: stesso schema di
+  gradient accumulation/clip/profiler tick, con `get_mlm_masks_override` chiamata dopo
+  `tokens.to(device)` e prima del forward (quindi cronometrata nel tick `COMPUTE`, non `DATA`)
 
 ## Riferimenti per lanciare un training reale (fuori scope benchmark)
 
