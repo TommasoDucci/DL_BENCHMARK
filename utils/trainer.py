@@ -372,12 +372,16 @@ class SchedulerWithWarmUp:
         self.scheduler    = scheduler
         self.optimizer    = scheduler.optimizer
         self.lr_target    = lr_target
+        self._step_count  = 0
 
     def step(self):
-        current_lr = self.optimizer.param_groups[0]["lr"]
-        if current_lr < self.lr_target:
+        self._step_count += 1
+        if self._step_count <= self.warmup_steps:
             for pg in self.optimizer.param_groups:
                 pg["lr"] = min(pg["lr"] + self.lr_target / self.warmup_steps, self.lr_target)
+            # tiene sincronizzato il contatore interno dello scheduler cosine, senza
+            # farlo avanzare col suo .step() (che sovrascriverebbe il lr del warmup)
+            self.scheduler.last_epoch = self._step_count
         else:
             self.scheduler.step()
 
