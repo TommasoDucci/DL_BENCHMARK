@@ -5,6 +5,7 @@ from abc import abstractmethod
 from tokenizers import Tokenizer
 
 # from transformers import GPT2Tokenizer, GPT2TokenizerFast
+from transformers import PreTrainedTokenizer
 import numpy as np
 import sentencepiece as spm
 from typing import List, Union
@@ -375,18 +376,38 @@ class TiktokenTokenizer(AbstractTokenizer):
         raise NotImplementedError
 
 
-class GenomicCharTokenizer(AbstractTokenizer):
-    """Character-level tokenizer with same vocabulary as GenomicTokenizer (JESICA)."""
+class GenomicCharTokenizer(AbstractTokenizer, PreTrainedTokenizer):
+    """Character-level tokenizer with same vocabulary as GenomicTokenizer (JESICA).
 
-    def __init__(self):
-        name = "GenomicCharTokenizer"
-        super().__init__(name)
+    Compatibile con entrambe le data pipeline:
+    - savanna (AbstractTokenizer): .vocab, .pad_id, .mask_id, .tokenize(str) -> List[int]
+    - HF/ds_v2 (PreTrainedTokenizer): __call__, .pad(...), DataCollatorForLanguageModeling, ecc.
+
+    MRO = (GenomicCharTokenizer, AbstractTokenizer, PreTrainedTokenizer, ...): AbstractTokenizer.__init__
+    non inoltra kwargs, quindi PreTrainedTokenizer viene inizializzato esplicitamente qui invece
+    di affidarsi a super().__init__() cooperativo. Per lo stesso motivo "pad" resta il metodo di
+    batch-padding di HF (richiesto dal collator) e l'id di pad stile-savanna vive in "pad_id".
+    """
+
+    def __init__(self, **kwargs):
         self._vocab = {"[PAD]": 0, "[MASK]": 1, "[UNK]": 2, "+": 3, "-": 4,
                        "A": 5, "C": 6, "T": 7, "G": 8, "5mC": 9}
         self._inv_vocab = {v: k for k, v in self._vocab.items()}
-        self.pad_id = self._vocab["[PAD]"]
-        self.mask_id = self._vocab["[MASK]"]
 
+        AbstractTokenizer.__init__(self, "GenomicCharTokenizer")
+        PreTrainedTokenizer.__init__(
+            self,
+            pad_token="[PAD]",
+            mask_token="[MASK]",
+            unk_token="[UNK]",
+            additional_special_tokens=["+", "-"],
+            **kwargs,
+        )
+
+        self.pad_id = self.pad_token_id
+        self.mask_id = self.mask_token_id
+
+    # ── stile savanna (AbstractTokenizer) ───────────────────────────────────
     @property
     def vocab_size(self):
         return len(self._vocab)
@@ -419,6 +440,20 @@ class GenomicCharTokenizer(AbstractTokenizer):
     def detokenize(self, token_ids):
         return "".join(self._inv_vocab.get(i, "[UNK]") for i in token_ids)
 
-    @property
-    def pad(self):
-        return self.pad_id
+    # AbstractTokenizer.pad è una property (id di pad) e sta prima nell'MRO:
+    # senza override esplicito vincerebbe lei e "pad" smetterebbe di essere
+    # il metodo di batch-padding che DataCollatorForLanguageModeling chiama.
+    pad = PreTrainedTokenizer.pad
+
+    # ── stile HF (PreTrainedTokenizer) ──────────────────────────────────────
+    def get_vocab(self):
+        return dict(self._vocab)
+
+    def _tokenize(self, text):
+        return list(text.upper())
+
+    def _convert_token_to_id(self, token):
+        return self._vocab.get(token, self._vocab["[UNK]"])
+
+    def _convert_id_to_token(self, index):
+        return self._inv_vocab.get(index, "[UNK]")

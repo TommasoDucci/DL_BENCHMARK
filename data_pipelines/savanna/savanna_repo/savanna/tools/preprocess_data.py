@@ -14,6 +14,7 @@ import torch
 import ftfy
 
 from savanna.tokenizer import build_tokenizer
+from savanna.tokenizer.tokenizer import GenomicCharTokenizer
 from savanna.data import indexed_dataset
 from threading import Semaphore
 
@@ -47,7 +48,13 @@ class Encoder(object):
                 doc_ids[-1].append(Encoder.tokenizer.eod)
             if self.args.enforce_sample_length:
                 # Pad up to max sequence length.
-                doc_ids[-1] += [Encoder.tokenizer.pad] * (self.args.enforce_sample_length - len(doc_ids[-1]))
+                # GenomicCharTokenizer espone anche l'interfaccia HF, dove .pad è il metodo di
+                # batch-padding (non l'id di pad) — per lui l'id sta in .pad_id.
+                if isinstance(Encoder.tokenizer, GenomicCharTokenizer):
+                    pad_id = Encoder.tokenizer.pad_id
+                else:
+                    pad_id = Encoder.tokenizer.pad
+                doc_ids[-1] += [pad_id] * (self.args.enforce_sample_length - len(doc_ids[-1]))
             ids[key] = doc_ids
         return ids, len(text)
 
