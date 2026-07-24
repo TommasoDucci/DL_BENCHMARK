@@ -1,7 +1,8 @@
-from utils.trainer import Trainer, SchedulerWithWarmUp
+from utils.trainer import Trainer, SchedulerWithWarmUp, train_savanna
 from utils.ntv3 import NTv3Config, Core
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
+import torch.distributed as dist
 from argparse import ArgumentParser
 from types import SimpleNamespace
 import os
@@ -9,9 +10,11 @@ import sys
 sys.path.append('/leonardo/home/userexternal/tducci00/DS-Analyzer/tool')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/jesica')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo/savanna')
+from savanna import mpu
 from ds_v2 import BamDataset, MultiBamDataset, GenomicTokenizer
 from profiler_utils import DataStallProfiler
 from savanna.data.data_utils import build_the_dataset
+from savanna.tokenizer.tokenizer import GenomicCharTokenizer
 
 if __name__ == '__main__':
     #out_dir = '/leonardo_scratch/large/userexternal/tducci00/JESICA/training/real_deal/100k'
@@ -88,6 +91,40 @@ if __name__ == '__main__':
 
         return ds
     
+    def init_savanna_and_trainer(args,trainer_args):
+
+        if int(os.environ.get("RANK", -1)) != -1:
+
+            trainer = Trainer(config=trainer_args.config, model=trainer_args.model, dataset=None,
+                              tokenizer=trainer_args.tokenizer,
+                              optimizer=trainer_args.optim,
+                              scheduler=trainer_args.scheduler,
+                              profiler=trainer_args.profiler)
+            mpu.initialize_model_parallel(model_parallel_size=1,pipe_parallel_size=1,
+                                          context_parallel_size=1, data_parallel_size=trainer.world_size)
+            ds_train = get_savanna_dataset(args.dataset,args.batch_size,args.num_minibatches)
+            trainer.dataset = ds_train
+
+        else:
+            os.environ.setdefault("MASTER_ADDR", "localhost")
+            os.environ.setdefault("MASTER_PORT", "29500")
+
+            dist.init_process_group(backend="nccl", rank=0, world_size=1)
+            mpu.initialize_model_parallel(
+                model_parallel_size=1,
+                pipe_parallel_size=1,
+                context_parallel_size=1,
+                data_parallel_size=1,
+            )
+            ds_train = get_savanna_dataset(args.dataset,args.batch_size,args.num_minibatches)
+            trainer = Trainer(config=trainer_args.config, model=trainer_args.model, dataset=ds_train,
+                              tokenizer=trainer_args.tokenizer,
+                              optimizer=trainer_args.optim,
+                              scheduler=trainer_args.scheduler,
+                              profiler=trainer_args.profiler)
+
+        return trainer
+    
     args = parse_args()
     model = 'foo'
     profile = args.profile
@@ -117,20 +154,6 @@ if __name__ == '__main__':
                       optimizer=optim, scheduler=scheduler, profiler=profiler)
         trainer.synthetic_run(args.batch_size, num_steps=args.num_minibatches)
     else: 
-
-        if args.data_pipeline == 'jesica':
-            logs_jesica_dir = args.outdir_logs + "/logs_jesica"
-            os.makedirs(logs_jesica_dir, exist_ok = True)
-            out_dir = logs_jesica_dir
-            ds = get_bam_dataset(args.dataset, args.outdir_logs)
-            ds_train, ds_test = ds.split(0.9)
-        
-        elif args.data_pipeline == 'savanna':
-            logs_savanna_dir = args.outdir_logs + "/logs_savanna"
-            os.makedirs(logs_savanna_dir, exist_ok = True)
-            out_dir = logs_savanna_dir
-            ds_train = get_savanna_dataset(args.dataset,args.batch_size,args.num_minibatches)
-
         optim = AdamW(
         model.parameters(),
         lr=1e-4,
@@ -138,12 +161,37 @@ if __name__ == '__main__':
         weight_decay=0.03
         )
         scheduler = SchedulerWithWarmUp(warmup_steps=20000, lr_target=4e-4, scheduler=CosineAnnealingLR(eta_min=2e-4, optimizer=optim, T_max=50000))
-        tokenizer = GenomicTokenizer()
         mlm_args = {'return_tensors' : 'pt'}
 
 
         trainer_configs = {'device' : 'cuda', 'num_workers' : args.workers, 'seed' : 42, 'compile' : False, 'grad_clip' : 1, 'mlm_args' : mlm_args}
-        trainer = Trainer(config=trainer_configs, model=model, dataset=ds_train, tokenizer=tokenizer, 
+
+        if args.data_pipeline == 'jesica':
+            logs_jesica_dir = args.outdir_logs + "/logs_jesica"
+            os.makedirs(logs_jesica_dir, exist_ok = True)
+            out_dir = logs_jesica_dir
+            ds = get_bam_dataset(args.dataset, args.outdir_logs)
+            ds_train, ds_test = ds.split(0.9)
+            tokenizer = GenomicTokenizer()
+
+            trainer = Trainer(config=trainer_configs, model=model, dataset=ds_train, tokenizer=tokenizer, 
                       optimizer=optim, scheduler=scheduler, profiler=profiler)
-        trainer.train(batch_size=args.batch_size, num_steps=args.num_minibatches, save_interval=None, out_dir=out_dir,
-                eval_interval=None)
+            trainer.train(batch_size=args.batch_size, num_steps=args.num_minibatches, save_interval=None, out_dir=out_dir,
+                    eval_interval=None)
+        
+        elif args.data_pipeline == 'savanna':
+            logs_savanna_dir = args.outdir_logs + "/logs_savanna"
+            os.makedirs(logs_savanna_dir, exist_ok = True)
+            out_dir = logs_savanna_dir
+            tokenizer = GenomicCharTokenizer()
+
+            trainer_args = SimpleNamespace(config=trainer_configs, model=model, tokenizer=tokenizer, 
+                      optimizer=optim, scheduler=scheduler, profiler=profiler)
+            
+            trainer = init_savanna_and_trainer(args, trainer_args)
+
+            train_savanna(trainer, profile, batch_size=args.batch_size,
+                  num_steps = args.num_minibatches, grad_accum_steps=1, save_interval=None,
+                  out_dir=out_dir, use_wandb=False, project_name=None,logging = True)
+        
+        
