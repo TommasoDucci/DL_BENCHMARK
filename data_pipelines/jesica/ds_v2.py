@@ -38,11 +38,8 @@ class BamDataset(IterableDataset):
 
     def __iter__(self):
 
-        if self.baitorch_dir is not None:
-            self.get_baitorch_infos(self.baitorch_dir)
-            self.bin_keys = self.baitorch_slices.keys()
-        else:
-            raise RuntimeWarning("Does nothing know but will use to implement fetch without index")
+        self.get_baitorch_infos(self.baitorch_dir)
+        self.bin_keys = self.baitorch_slices.keys()
 
         bins = list(self.bin_keys)
         random.shuffle(bins)
