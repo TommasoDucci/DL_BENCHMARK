@@ -2,50 +2,6 @@ import random
 import numpy as np
 
 @staticmethod
-def fetch_seq(read, metadata, max_length):
-
-    baitorch_tag, meth_passed, is_reverse =  decode_baitorch_read(metadata)
-    if (baitorch_tag[0] < 0) or (read.query_sequence is None):
-        return None
-
-    seq = list(read.query_sequence[baitorch_tag[0]: baitorch_tag[1] + 1])
-    if len(seq) > max_length:
-        start = random.randint(0, len(seq) - max_length)
-        seq = seq[start: start + max_length]
-        meth_passed = [p - start for p in meth_passed if start <= p < start + max_length]
-    for i in meth_passed:
-        seq[i] = '5mC'
-    strand = '-' if is_reverse else '+'
-    return [strand] + seq
-
-@staticmethod
-def decode_baitorch_read(read_meta):
-    if read_meta[0] == -1:
-        tag = [-1,-1]
-        is_reverse = -1
-        meth = -1
-    else:
-        tag        = [read_meta[0], read_meta[1]]
-        is_reverse = bool(read_meta[2])
-        meth       = read_meta[3:][read_meta[3:] >= 0].tolist()
-    return tag, meth, is_reverse
-
-@staticmethod
-def encode_read_meta(read_meta):
-    if read_meta is None:
-        return [-1]
-    else:
-        tag,meth_pos,is_reverse = read_meta
-        encoded = np.full(3 + len(meth_pos), -1, dtype = np.int32)
-
-        encoded[0] = tag[0]
-        encoded[1] = tag[1]
-        encoded[2] = int(is_reverse)
-        encoded[3:3+len(meth_pos)] = meth_pos
-
-    return encoded
-
-@staticmethod
 def binparse_segment(read, interval, min_length_x_bin):
     start = interval['start']
     end   = interval['end']
@@ -90,3 +46,50 @@ def binparse_segment(read, interval, min_length_x_bin):
                     meth_passed.append(pos - baitorch_tag[0])
 
     return (baitorch_tag, meth_passed, is_reverse)
+
+@staticmethod
+def encode_read_meta(read_meta):
+    if read_meta is None:
+        return [-1]
+    else:
+        tag,meth_pos,is_reverse = read_meta
+        encoded = np.full(3 + len(meth_pos), -1, dtype = np.int32)
+
+        encoded[0] = tag[0]
+        encoded[1] = tag[1]
+        encoded[2] = int(is_reverse)
+        encoded[3:3+len(meth_pos)] = meth_pos
+
+    return encoded
+
+@staticmethod
+def decode_baitorch_read(read_meta):
+    if read_meta[0] == -1:
+        tag = [-1,-1]
+        is_reverse = -1
+        meth = -1
+    else:
+        tag        = [read_meta[0], read_meta[1]]
+        is_reverse = bool(read_meta[2])
+        meth       = read_meta[3:][read_meta[3:] >= 0].tolist()
+    return tag, meth, is_reverse
+
+@staticmethod
+def prepare_seq(read, metadata, max_length):
+
+    baitorch_tag, meth_passed, is_reverse =  decode_baitorch_read(metadata)
+    if (baitorch_tag[0] < 0) or (read.query_sequence is None):
+        return None
+
+    seq = list(read.query_sequence[baitorch_tag[0]: baitorch_tag[1] + 1])
+    if len(seq) > max_length:
+        start = random.randint(0, len(seq) - max_length)
+        seq = seq[start: start + max_length]
+        meth_passed = [p - start for p in meth_passed if start <= p < start + max_length]
+    for i in meth_passed:
+        seq[i] = '5mC'
+    strand = '-' if is_reverse else '+'
+    return [strand] + seq
+
+
+#anche order func e bin lengths se messe qui davvero consentono la completa personalizzazione dell'esperimento

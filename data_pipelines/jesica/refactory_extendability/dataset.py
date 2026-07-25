@@ -83,7 +83,7 @@ class BamDataset(IterableDataset):
                 chr_, start, end = key.split('_')
                 max_length = int(end) - int(start)
                 for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), bin_metadata):
-                    seq = self.fetch_seq(read, metadata, max_length)
+                    seq = self.prepare_seq(read, metadata, max_length)
                     if seq is not None:
                         yield seq
         finally:
@@ -111,28 +111,6 @@ class BamDataset(IterableDataset):
         bin_meta = [unraveled[s:e] for s, e in zip(idxs, idxs[1:])]
 
         return bin_meta
-    
-    
-    @staticmethod
-    def save_baitorch(outdir, encodes_dict, ids):
-        current = 0
-        baitorch_slices = {}
-        baitorch = []
-        for i in ids:
-            encoded, idxs = encodes_dict[i]
-            baitorch.append(encoded)
-            bin_len = idxs[-1]
-            baitorch_slices[i] = [[current, current + bin_len], idxs]
-
-            current = current + bin_len
-
-        baitorch = np.concatenate(baitorch)
-
-        np.save(outdir + "/" + "baitorch.npy", baitorch)
-
-        with open(outdir + "/" + "baitorch_slices.pkl", "wb") as f:
-            pickle.dump(baitorch_slices, f)
-
 
 
 
@@ -208,7 +186,7 @@ class MultiBamDataset(IterableDataset):
                 chr_, start, end = key.split('_')
                 max_length = int(end) - int(start)
                 for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), bin_meta):
-                    seq = self.fetch_seq(read, metadata, max_length)
+                    seq = self.prepare_seq(read, metadata, max_length)
                     if seq is not None:
                         yield seq
         finally:

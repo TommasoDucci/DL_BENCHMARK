@@ -1,4 +1,5 @@
 import os
+import pickle
 from concurrent.futures import ProcessPoolExecutor
 import random
 import numpy as np
@@ -87,3 +88,23 @@ def make_baitorch(bam_path, contigs, bin_size, out_dir=None, num_workers=None, m
             f.write("Skipped reads:" + str(total_in_bam - tot_reads) + "\n")
 
     return baitorch_dir, bin_keys, encodes_dict,ids
+
+
+def save_baitorch(outdir, encodes_dict, ids):
+    current = 0
+    baitorch_slices = {}
+    baitorch = []
+    for i in ids:
+        encoded, idxs = encodes_dict[i]
+        baitorch.append(encoded)
+        bin_len = idxs[-1]
+        baitorch_slices[i] = [[current, current + bin_len], idxs]
+
+        current = current + bin_len
+
+    baitorch = np.concatenate(baitorch)
+
+    np.save(outdir + "/" + "baitorch.npy", baitorch)
+
+    with open(outdir + "/" + "baitorch_slices.pkl", "wb") as f:
+        pickle.dump(baitorch_slices, f)
