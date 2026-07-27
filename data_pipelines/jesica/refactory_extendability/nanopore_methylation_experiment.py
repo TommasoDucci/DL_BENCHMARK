@@ -56,7 +56,7 @@ def prepare_seq(read, metadata, max_length):
     strand = '-' if is_reverse else '+'
     return [strand] + seq
 
-def order_func_ascending(bins,bin_lengths): #ref lengths are the ones passed in bin lengths (no questo va rimosso, deve prendere solo bins la funzione)
+def order_func_ascending(bins,bin_lengths): 
     lengths = np.zeros(len(bins))
     ref_lengths = [bin_length[-1] for bin_length in bin_lengths]
 
@@ -83,4 +83,30 @@ def order_func_ascending(bins,bin_lengths): #ref lengths are the ones passed in 
 
     return shuffled_bins
 
+def order_func_descending(bins,bin_lengths): 
+    lengths = np.zeros(len(bins))
+    ref_lengths = [bin_length[-1] for bin_length in bin_lengths]
+
+    for i in range(len(lengths)):
+        lengths[i] = int(bins[i].split('_')[-1]) - int(bins[i].split('_')[-2])
+
+    order = np.argsort(lengths, descending = True)
+
+    ordered_bins = [bins[o] for o in order]
+    lengths = lengths[order]
+
+    shuffled_bins = []
+    ref_lengths = [0] + ref_lengths
+    for i,l in enumerate(ref_lengths):
+        if l == 0:
+            continue
+        else:
+            selected_bins = [b for b, length in zip(ordered_bins, lengths) if (length <= l) and (length > ref_lengths[i-1])]
+
+        random.shuffle(selected_bins)
+        shuffled_bins.append(selected_bins)
+
+    shuffled_bins = list(chain.from_iterable(shuffled_bins))
+
+    return shuffled_bins
 

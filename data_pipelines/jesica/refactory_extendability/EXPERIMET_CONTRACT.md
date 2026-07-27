@@ -62,18 +62,39 @@ length. If a list of tuples, each tuple is `(proportion, size)`, and bins are
 generated in the given sizes according to the given proportions (proportions
 must add up to 1).
 
-## 7. `order_func(list[str]) -> list[str]` (default `None`)
-
-Receives bin ids in the format `chr_start_end` (`BamDataset`) or
-`BAM_name_chr_start_end` (`MultiBamDataset`); it can be used to enforce an
-order in the shuffling, e.g. randomly shuffling while keeping bins grouped by
-increasing length — useful if `bin_lengths` is passed as a list of tuples. If
-not passed, bins are shuffled completely randomly.
-
-## 8. `experiment_name`
+## 7. `experiment_name`
 
 A string identifying the experiment, used by the save functions
 (`save_baitorch` and friends) to tag/namespace the baitorch files on disk —
 so that baitorches produced by different experiments (different
 `encode_read_meta`/`parse_tag`/`bin_lengths`, etc.) don't get mixed up or
 silently overwritten by one another.
+
+## 8. `order_func(bins: list[str], bin_lengths) -> list[str]` (default `None`)
+
+Receives bin ids in the format `chr_start_end` (`BamDataset`) or
+`BAM_name_chr_start_end` (`MultiBamDataset`), plus `bin_lengths` (the same
+value described in §6, i.e. the list of `(proportion, size)` tuples the
+experiment was generated with — the function extracts the sizes it needs from
+it); it can be used to enforce an order in the shuffling, e.g. randomly
+shuffling while keeping bins grouped by increasing length — useful if
+`bin_lengths` is passed as a list of tuples. If not passed, bins are shuffled
+completely randomly. It can be useful for tasks of curriculum learning, since
+the strided sharding between workers used in the `__iter__` method of the
+dataset maintains the global ordering. In the example file, the ascending and
+descending ordering functions are already present and ready to use.
+
+## 9. `func_args` (default `None`)
+
+An optional `Experiment_args` instance (see `experiment_dataclass.py`) used to
+bind extra keyword arguments to the hook functions above, without changing
+their call sites in `dataset.py`/`make_baitorch.py`. It has one optional
+`SimpleNamespace` field per hook (`parse_tag_args`, `encode_read_meta_args`,
+`decode_baitorch_read_args`, `prepare_seq_args`, `order_func_args`); whichever
+ones are set get merged into their corresponding hook via
+`functools.partial` in `Experiment.__post_init__`, so e.g.
+`Experiment_args(parse_tag_args=SimpleNamespace(qual_threshold=200))` turns
+`self.parse_tag` into a version of `parse_tag` with `qual_threshold=200`
+already bound — callers keep invoking it with the plain `parse_tag(read,
+tag)` signature. Hooks left with `None` in `func_args` are used as-is, with
+no extra arguments bound.

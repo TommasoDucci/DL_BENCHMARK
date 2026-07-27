@@ -1,23 +1,22 @@
 import os
 import random
-from concurrent.futures import ProcessPoolExecutor
 from transformers import PreTrainedTokenizer
 import numpy as np
-import pandas as pd
 import pysam
 from torch.utils.data import IterableDataset, get_worker_info
 import threading
 import queue
 import pickle
+from experiment_dataclass import Experiment
 
 class BamDataset(IterableDataset):
 
-    def __init__(self, bam_path, baitorch_dir, contigs=None, queue_size=30, debug=False, order_func = None):
+    def __init__(self, bam_path, baitorch_dir, experiment : Experiment,contigs=None, queue_size=30, debug=False, out_dir_logs = None):
         super().__init__()
         self.bam_path = bam_path
         self.queue_size = queue_size
         self.debug = debug
-        self.order_func = order_func
+        self.experiment = experiment
 
         if contigs is None:
             bam = pysam.AlignmentFile(self.bam_path, 'rb')
@@ -27,25 +26,31 @@ class BamDataset(IterableDataset):
             self.contigs = contigs
 
         self.baitorch_dir = baitorch_dir
-        self.get_baitorch_infos(baitorch_dir)
+        self._get_baitorch_infos(baitorch_dir)
         self.bin_keys = self.baitorch_slices.keys()
 
-    def get_baitorch_infos(self, baitorch_dir):
-        self.baitorch_mmap = np.load(baitorch_dir + "/" +"baitorch.npy", mmap_mode="r")  
-        with open(baitorch_dir + "/" +"baitorch_slices.pkl", "rb") as f:
+        if debug and out_dir_logs is None:
+            self.out_dir_logs = baitorch_dir
+        elif debug and out_dir_logs is not None:
+            self.out_dir_logs = out_dir_logs
+
+    def _get_baitorch_infos(self, baitorch_dir):
+        prefix = os.path.join(baitorch_dir,self.experiment.experiment_name)
+        self.baitorch_mmap = np.load(prefix + "_baitorch.npy", mmap_mode="r")  
+        with open(prefix + "_baitorch_slices.pkl", "rb") as f:
             self.baitorch_slices = pickle.load(f)
 
     def __iter__(self):
 
-        self.get_baitorch_infos(self.baitorch_dir)
+        self._get_baitorch_infos(self.baitorch_dir)
         self.bin_keys = self.baitorch_slices.keys()
 
         bins = list(self.bin_keys)
 
-        if self.order_func is None:
+        if self.experiment.order_func is None:
             random.shuffle(bins)
         else:
-            bins = self.order_func(bins)
+            bins = self.experiment.order_func(bins)
 
 
         rank       = int(os.environ.get("RANK", 0))
@@ -70,7 +75,8 @@ class BamDataset(IterableDataset):
 
         bam = pysam.AlignmentFile(self.bam_path, 'rb')
         if self.debug:
-            log_path = os.path.join(self.baitorch_dir, f'iterated_bins_rank{rank}_worker{worker_id}.txt')
+            prefix = os.path.join(self.out_dir_logs,self.experiment.experiment_name)
+            log_path = prefix + '_' + f'iterated_bins_rank{rank}_worker{worker_id}.txt'
             log_f = open(log_path, 'a')
         try:
             while True:
@@ -83,7 +89,7 @@ class BamDataset(IterableDataset):
                 chr_, start, end = key.split('_')
                 max_length = int(end) - int(start)
                 for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), bin_metadata):
-                    seq = self.prepare_seq(read, metadata, max_length)
+                    seq = self.experiment.prepare_seq(read, metadata, max_length)
                     if seq is not None:
                         yield seq
         finally:
@@ -96,10 +102,10 @@ class BamDataset(IterableDataset):
         random.shuffle(bins)
         n = int(len(bins) * frac)
 
-        a = BamDataset(self.bam_path, baitorch_dir=self.baitorch_dir)
+        a = BamDataset(self.bam_path, baitorch_dir=self.baitorch_dir, experiment=self.experiment)
         a.bin_keys = bins[:n]
 
-        b = BamDataset(self.bam_path, baitorch_dir=self.baitorch_dir)
+        b = BamDataset(self.bam_path, baitorch_dir=self.baitorch_dir, experiment=self.experiment)
         b.bin_keys = bins[n:]
 
         return a, b
@@ -120,13 +126,13 @@ class MultiBamDataset(IterableDataset):
     bin order across all datasets; read order within each bin is preserved.
     """
 
-    def __init__(self, datasets: list, out_dir, bins = None, que_size = 30, debug = False, order_func = None):
+    def __init__(self, datasets: list, experiment : Experiment, bins = None, que_size = 30, debug = False, out_dir_logs = None):
         super().__init__()
         self.datasets = datasets
-        self.out_dir = out_dir
+        self.out_dir_logs = out_dir_logs
         self.que_size = que_size
         self.debug = debug
-        self.order_func = order_func
+        self.experiment = experiment
         if bins is None:
             self.bins = [
                 (ds_idx, key)
@@ -140,10 +146,10 @@ class MultiBamDataset(IterableDataset):
 
         all_bins = list(self.bins)
 
-        if self.order_func is None:
+        if self.experiment.order_func is None:
             random.shuffle(all_bins)
         else:
-            all_bins = self.order_func(all_bins)
+            all_bins = self.experiment.order_func(all_bins)
 
 
         rank       = int(os.environ.get("RANK", 0))
@@ -169,7 +175,8 @@ class MultiBamDataset(IterableDataset):
 
         open_bams = {}
         if self.debug:
-            log_path = os.path.join(self.out_dir, f'iterated_bins_rank{rank}_worker{worker_id}.txt')
+            prefix = os.path.join(self.out_dir_logs,self.experiment.experiment_name)
+            log_path = prefix + '_' + f'iterated_bins_rank{rank}_worker{worker_id}.txt'
             log_f = open(log_path, 'a')
         try:
             while True:
@@ -186,7 +193,7 @@ class MultiBamDataset(IterableDataset):
                 chr_, start, end = key.split('_')
                 max_length = int(end) - int(start)
                 for read, metadata in zip(bam.fetch(chr_, int(start), int(end)), bin_meta):
-                    seq = self.prepare_seq(read, metadata, max_length)
+                    seq = self.experiment.prepare_seq(read, metadata, max_length)
                     if seq is not None:
                         yield seq
         finally:
@@ -200,8 +207,8 @@ class MultiBamDataset(IterableDataset):
         random.shuffle(bins)
         n = int(len(bins) * frac)
 
-        a = MultiBamDataset(self.datasets, self.out_dir, bins=bins[:n])
-        b = MultiBamDataset(self.datasets, self.out_dir, bins=bins[n:])
+        a = MultiBamDataset(self.datasets, experiment=self.experiment, bins=bins[:n], out_dir_logs=self.out_dir_logs)
+        b = MultiBamDataset(self.datasets, experiment=self.experiment, bins=bins[n:], out_dir_logs=self.out_dir_logs)
 
         return a, b
 
