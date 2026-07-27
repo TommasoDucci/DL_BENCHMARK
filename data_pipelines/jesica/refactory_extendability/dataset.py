@@ -11,7 +11,7 @@ from experiment_dataclass import Experiment
 
 class BamDataset(IterableDataset):
 
-    def __init__(self, bam_path, baitorch_dir, experiment : Experiment,contigs=None, queue_size=30, debug=False, out_dir_logs = None):
+    def __init__(self, bam_path, baitorch_dir, experiment : Experiment,contigs=None, queue_size=30, debug=False, out_dir_logs = None, bins = None):
         super().__init__()
         self.bam_path = bam_path
         self.queue_size = queue_size
@@ -27,7 +27,7 @@ class BamDataset(IterableDataset):
 
         self.baitorch_dir = baitorch_dir
         self._get_baitorch_infos(baitorch_dir)
-        self.bin_keys = self.baitorch_slices.keys()
+        self.bin_keys = self.baitorch_slices.keys() if bins is None else bins
 
         if debug and out_dir_logs is None:
             self.out_dir_logs = baitorch_dir
@@ -42,15 +42,12 @@ class BamDataset(IterableDataset):
 
     def __iter__(self):
 
-        self._get_baitorch_infos(self.baitorch_dir)
-        self.bin_keys = self.baitorch_slices.keys()
-
         bins = list(self.bin_keys)
 
         if self.experiment.order_func is None:
             random.shuffle(bins)
         else:
-            bins = self.experiment.order_func(bins)
+            bins = self.experiment.order_func(bins, self.experiment.bin_lengths)
 
 
         rank       = int(os.environ.get("RANK", 0))
@@ -102,11 +99,12 @@ class BamDataset(IterableDataset):
         random.shuffle(bins)
         n = int(len(bins) * frac)
 
-        a = BamDataset(self.bam_path, baitorch_dir=self.baitorch_dir, experiment=self.experiment)
-        a.bin_keys = bins[:n]
-
-        b = BamDataset(self.bam_path, baitorch_dir=self.baitorch_dir, experiment=self.experiment)
-        b.bin_keys = bins[n:]
+        a = BamDataset(self.bam_path, baitorch_dir=self.baitorch_dir, experiment=self.experiment,
+                        contigs=self.contigs, queue_size=self.queue_size, debug=self.debug,
+                        out_dir_logs=getattr(self, 'out_dir_logs', None), bins=bins[:n])
+        b = BamDataset(self.bam_path, baitorch_dir=self.baitorch_dir, experiment=self.experiment,
+                        contigs=self.contigs, queue_size=self.queue_size, debug=self.debug,
+                        out_dir_logs=getattr(self, 'out_dir_logs', None), bins=bins[n:])
 
         return a, b
 
@@ -149,7 +147,7 @@ class MultiBamDataset(IterableDataset):
         if self.experiment.order_func is None:
             random.shuffle(all_bins)
         else:
-            all_bins = self.experiment.order_func(all_bins)
+            all_bins = self.experiment.order_func(all_bins, self.experiment.bin_lengths)
 
 
         rank       = int(os.environ.get("RANK", 0))
