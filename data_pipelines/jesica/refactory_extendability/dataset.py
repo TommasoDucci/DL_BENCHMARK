@@ -58,6 +58,10 @@ class BamDataset(IterableDataset):
         worker_id   = worker_info.id if worker_info is not None else 0
         num_workers = worker_info.num_workers if worker_info is not None else 1
 
+        # -1 core reserved for python-side work (bouncer + fetch-loop/prepare_seq, GIL-bound anyway);
+        # pysam internally does hts_set_threads(threads - 1), so this doubles as margin for that offset
+        cores_for_fetching = len(os.sched_getaffinity(0)) - 1
+
         bins = bins[worker_id :: num_workers]
         q    = queue.Queue(maxsize=max(1, self.queue_size // num_workers))
 
@@ -70,7 +74,7 @@ class BamDataset(IterableDataset):
                                        kwargs={'bins': bins, 'q': q})
         bouncer_thr.start()
 
-        bam = pysam.AlignmentFile(self.bam_path, 'rb')
+        bam = pysam.AlignmentFile(self.bam_path, 'rb', threads = cores_for_fetching)
         if self.debug:
             prefix = os.path.join(self.out_dir_logs,self.experiment.experiment_name)
             log_path = prefix + '_' + f'iterated_bins_rank{rank}_worker{worker_id}.txt'
@@ -158,6 +162,12 @@ class MultiBamDataset(IterableDataset):
         worker_id   = worker_info.id if worker_info is not None else 0
         num_workers = worker_info.num_workers if worker_info is not None else 1
 
+        # -1 core reserved for python-side work (bouncer + fetch-loop/prepare_seq, GIL-bound anyway);
+        # pysam internally does hts_set_threads(threads - 1), so this doubles as margin for that offset
+        cores_for_fetching = len(os.sched_getaffinity(0)) - 1
+        threads_per_bam = max(1, cores_for_fetching // len(self.datasets))
+
+
         all_bins = all_bins[worker_id :: num_workers]
         q        = queue.Queue(maxsize=max(1, self.que_size // num_workers))
 
@@ -186,7 +196,7 @@ class MultiBamDataset(IterableDataset):
                 if self.debug:
                     log_f.write(ds.bam_path.split('/')[-1] + ' ' + key + "\n")
                 if ds_idx not in open_bams:
-                    open_bams[ds_idx] = pysam.AlignmentFile(ds.bam_path, 'rb')
+                    open_bams[ds_idx] = pysam.AlignmentFile(ds.bam_path, 'rb', threads = threads_per_bam)
                 bam = open_bams[ds_idx]
                 chr_, start, end = key.split('_')
                 max_length = int(end) - int(start)
