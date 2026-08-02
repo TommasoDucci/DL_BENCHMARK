@@ -11,7 +11,7 @@ sys.path.append('/leonardo/home/userexternal/tducci00/DS-Analyzer/tool')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/jesica')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo/savanna')
 from savanna import mpu
-from ds_v2 import BamDataset, MultiBamDataset, GenomicTokenizer
+from dataset import BamDataset, MultiBamDataset, GenomicTokenizer
 from profiler_utils import DataStallProfiler
 from savanna.data.data_utils import build_the_dataset
 from savanna.tokenizer.tokenizer import GenomicCharTokenizer
