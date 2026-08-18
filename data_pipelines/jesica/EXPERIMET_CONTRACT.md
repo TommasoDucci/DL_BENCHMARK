@@ -23,8 +23,7 @@ start/end/is_reverse". Only what comes after index 2 is experiment-defined.
 The array must stay a flat 1D integer array — `process_bin`/`save_baitorch`
 concatenate per-read arrays across a bin (and across bins) using `idxs`
 offsets to re-slice later. A different dtype/shape breaks that mechanism. In the 
-exemple file provided, the additional values in the array are the coordinates 
-in the read corresponding to methylated cytosines.
+example file provided, the additional values in the array are the coordinates in the read corresponding to methylated cytosines.
 
 ## 2. `parse_tag(read, tag) -> (baitorch_tag, extra_signal, is_reverse)`
 
@@ -55,8 +54,8 @@ the output format is entirely up to the experiment — it just needs to match
 whatever tokenizer/collate step consumes it downstream. Today's reference
 implementation returns a list of single-character tokens prefixed with the
 strand token (`[strand_token, *seq_tokens]`) to feed `GenomicTokenizer`, but
-that shape is part of that specific experiment, not part of this contract. In 
-the example files, the "C" character is modified as "5mC" if methylated.
+that shape is part of that specific experiment, not part of this contract.
+In the example files, the "C" character is modified as "5mC" if methylated.
 
 ## 6. `bin_lengths`
 
