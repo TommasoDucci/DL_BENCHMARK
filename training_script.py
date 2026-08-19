@@ -1,5 +1,5 @@
 from utils.trainer import Trainer, SchedulerWithWarmUp, train_savanna
-from utils.ntv3 import NTv3Config, Core
+from utils.ntv3_blocks import NucleotideTransformer3
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 import torch.distributed as dist
