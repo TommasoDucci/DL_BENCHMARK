@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import pickle
 import random
@@ -18,6 +19,7 @@ from experiment_dataclass import Experiment, Experiment_args
 def load_experiment_module(path):
     spec = importlib.util.spec_from_file_location("experiment_module", path)
     module = importlib.util.module_from_spec(spec)
+    sys.modules["experiment_module"] = module
     spec.loader.exec_module(module)
     return module
 

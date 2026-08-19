@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from types import SimpleNamespace
 from functools import partial
+from typing import Callable
 
 
 @dataclass
@@ -13,13 +14,13 @@ class Experiment_args:
 
 @dataclass
 class Experiment:
-    parse_tag : callable
-    encode_read_meta : callable
-    decode_baitorch_read : callable
-    prepare_seq : callable
+    parse_tag : Callable
+    encode_read_meta : Callable
+    decode_baitorch_read : Callable
+    prepare_seq : Callable
     bin_lengths : str | list
     experiment_name : str
-    order_func : callable | None = None
+    order_func : Callable | None = None
     func_args : Experiment_args | None = None
 
     def __post_init__(self):
