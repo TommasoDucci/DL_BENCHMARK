@@ -28,7 +28,7 @@ def bin_read(read, interval, min_length_x_bin, overlap_thr):
     start, end = interval['start'], interval['end']
     read_start, read_end = read.reference_start, read.reference_end
 
-    if read_end is None or read_end == read_start:
+    if read_end is None or read_end == read_start or read.query_sequence is None:
         return None
 
     overlap      = max(0, min(read_end, end) - max(read_start, start))
@@ -40,7 +40,7 @@ def bin_read(read, interval, min_length_x_bin, overlap_thr):
         ref_pos = read.get_reference_positions(full_length=True)
         ref_pos_arr = np.array([p if p is not None else np.nan for p in ref_pos], dtype=float)
         valid = np.where((ref_pos_arr >= start) & (ref_pos_arr < end))[0]
-        if (len(valid) == 0) | (int(valid[-1]) - int(valid[0]) < min_length_x_bin):
+        if (len(valid) == 0) or (int(valid[-1]) - int(valid[0]) < min_length_x_bin):
             return None
         tag = (int(valid[0]), int(valid[-1]))
 
@@ -70,7 +70,8 @@ def process_bin(args):
     finally:
         bam.close()
 
-    return bin_id, contained_reads, np.concatenate(encoded), idxs
+    encoded = np.concatenate(encoded) if encoded else np.array([], dtype=np.int32)
+    return bin_id, contained_reads, encoded, idxs
 
 
 def make_intervals(bam_path, contigs, bin_sizes):
