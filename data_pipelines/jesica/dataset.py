@@ -173,7 +173,12 @@ class MultiBamDataset(IterableDataset):
         if self.experiment.order_func is None:
             random.shuffle(all_bins)
         else:
-            all_bins = self.experiment.order_func(all_bins, self.experiment.bin_lengths)
+            flat = [os.path.basename(self.datasets[i].bam_path) + '_' + key for i, key in all_bins]
+            ordered = self.experiment.order_func(flat, self.experiment.bin_lengths)
+            lookup = {}
+            for f, tup in zip(flat, all_bins):
+                lookup.setdefault(f, []).append(tup)
+            all_bins = [lookup[f].pop(0) for f in ordered]
 
 
         rank       = int(os.environ.get("RANK", 0))
