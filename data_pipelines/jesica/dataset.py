@@ -144,6 +144,28 @@ class MultiBamDataset(IterableDataset):
         else:
             self.bins = bins
 
+    def reweight(self,covs, proportions):
+        covs = [c/max(covs) for c in covs]
+        prop_corrected = np.array(proportions) * np.array(covs)
+        prop_corrected = prop_corrected / prop_corrected.sum()
+
+        n_bins = np.array([len(ds.bin_keys) for ds in self.datasets])
+
+        tot_bins = np.floor((n_bins / prop_corrected).min())
+        selected_n_bins = np.floor(prop_corrected * tot_bins)
+
+        used_bins_pct = round((tot_bins/np.sum(n_bins)) * 100,2)
+        print("To satisfy proportions, used " + str(used_bins_pct) +"% of total bins")
+
+        selected_bins = []
+        for i,ds in enumerate(self.datasets):
+            bin_ids = list(ds.bin_keys) if not isinstance(ds.bin_keys,list) else ds.bin_keys
+            sel_bins = np.random.choice(bin_ids, size=int(selected_n_bins[i]), replace=False)
+            selected_bins.extend((i, s_b) for s_b in sel_bins)
+
+        self.bins = selected_bins
+
+
     def __iter__(self):
 
         all_bins = list(self.bins)
