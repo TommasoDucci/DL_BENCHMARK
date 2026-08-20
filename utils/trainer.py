@@ -124,7 +124,6 @@ class Trainer:
                             "num_steps": num_steps, "grad_accum": grad_accum_steps},
                 )
 
-        random.seed(self.config.seed)
         random.seed(self.config.seed + self.rank)
         torch.manual_seed(self.config.seed + self.rank)
         collate = partial(_collate_fn, tokenizer=self.tokenizer, collator=self.collator)
@@ -273,7 +272,7 @@ class Trainer:
             # ── checkpoint ──────────────────────────────────────────────────── 
             if save_interval is not None:
                 if self.master and step % save_interval == 0:
-                    self.save_checkpoint(step,save_interval,out_dir)
+                    self.save_checkpoint(step,out_dir)
 
         if profile:
             self.profiler.stop_profiler()
@@ -355,7 +354,7 @@ def train_savanna(trainer, profile, batch_size,
         # ── checkpoint ──────────────────────────────────────────────────── 
         if save_interval is not None:
             if trainer.master and step % save_interval == 0:
-                trainer.save_checkpoint(step,save_interval,out_dir)
+                trainer.save_checkpoint(step,out_dir)
 
     if profile:
         trainer.profiler.stop_profiler()
