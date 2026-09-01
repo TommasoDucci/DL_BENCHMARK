@@ -27,7 +27,7 @@ class BamDataset(IterableDataset):
 
         self.baitorch_dir = baitorch_dir
         self._get_baitorch_infos(baitorch_dir)
-        self.bin_keys = self.baitorch_slices.keys() if bins is None else bins
+        self.bin_keys = list(self.baitorch_slices.keys()) if bins is None else bins
 
         if debug and out_dir_logs is None:
             self.out_dir_logs = baitorch_dir

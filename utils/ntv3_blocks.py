@@ -199,6 +199,7 @@ class NucleotideTransformer3(nn.Module):
 
         super().__init__()
         self.residuals = [0] * n_downsamples
+        self.embed = partial(F.one_hot, num_classes = token_space_dim)
         apply_rope = partial(RoPE, base_freq = 10000)
                 
 
@@ -209,6 +210,7 @@ class NucleotideTransformer3(nn.Module):
         self.lm_head = Lm_head(embed_dim, token_space_dim)
 
     def forward(self, x : torch.Tensor, attn_mask : torch.Tensor | None = None) -> torch.Tensor :
+        x = self.embed(x).float()
         x = self.stem(x)
         x = self.encoder(x)
         x = self.transformer_tower(x, attn_mask)
