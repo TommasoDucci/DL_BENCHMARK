@@ -39,11 +39,11 @@ mkdir -p ${OUT_DIR_MAIN}
 OUTDIRS=("${SAMPLES[@]/#/${OUT_DIR_MAIN}/}")
 
 
-python ${DL_BENCHMARK}/data_pipelines/jesica/make_baitorch.py \
+python ${DL_BENCHMARK}/data_pipelines/Jessica_fetcher/make_baitorch.py \
   --bam_paths "${BAMS[@]}" \
   --bin_sizes 2048 4096 8192 \
   --bin_proportions 0.10 0.70 0.20 \
   --num_workers ${SLURM_CPUS_PER_TASK} \
-  --experiment_file ${DL_BENCHMARK}/data_pipelines/jesica/nanopore_methylation_experiment.py \
+  --experiment_file ${DL_BENCHMARK}/data_pipelines/Jessica_fetcher/nanopore_methylation_experiment.py \
   --experiment_name curriculum_learning \
   --out_dirs "${OUTDIRS[@]}"

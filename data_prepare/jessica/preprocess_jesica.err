@@ -1,12 +1,2 @@
-usage: make_baitorch.py [-h] --bam_paths BAM_PATHS [BAM_PATHS ...]
-                        [--contigs CONTIGS [CONTIGS ...]]
-                        [--bin_size BIN_SIZE]
-                        [--bin_sizes BIN_SIZES [BIN_SIZES ...]]
-                        [--bin_proportions BIN_PROPORTIONS [BIN_PROPORTIONS ...]]
-                        [--out_dirs OUT_DIRS [OUT_DIRS ...]]
-                        [--num_workers NUM_WORKERS]
-                        [--min_length_x_bin MIN_LENGTH_X_BIN] [--report]
-                        [--overlap OVERLAP] --experiment_file EXPERIMENT_FILE
-                        --experiment_name EXPERIMENT_NAME
-                        [--func_args FUNC_ARGS]
-make_baitorch.py: error: argument --out_dirs: expected at least one argument
+/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/jesica/make_baitorch.py:195: UserWarning: Both bin_sizes/bin_proportions and bin_size are passed; bin_size will be ignored
+  warnings.warn('Both bin_sizes/bin_proportions and bin_size are passed; bin_size will be ignored')

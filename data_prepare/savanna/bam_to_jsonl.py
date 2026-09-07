@@ -1,6 +1,6 @@
 import sys
-sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/jesica")
-from ds_v2 import BamDataset
+sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/Jessica_fetcher")
+from dataset import BamDataset
 import numpy as np
 import pysam
 import argparse
