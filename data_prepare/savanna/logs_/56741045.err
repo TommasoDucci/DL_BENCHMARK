@@ -1,0 +1,93 @@
+mkdir: missing operand
+Try 'mkdir --help' for more information.
+multiprocessing.pool.RemoteTraceback: 
+"""
+Traceback (most recent call last):
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 125, in worker
+    result = (True, func(*args, **kwds))
+                    ^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 48, in mapstar
+    return list(map(*args))
+           ^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/bam_to_jsonl.py", line 36, in _process_chunk
+    with open(tmp_path, 'w') as f:
+         ^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/HG001.jsonl.tmp0'
+"""
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/bam_to_jsonl.py", line 87, in <module>
+    tmp_paths = pool.map(_process_chunk, tasks)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 367, in map
+    return self._map_async(func, iterable, mapstar, chunksize).get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 774, in get
+    raise self._value
+PermissionError: [Errno 13] Permission denied: '/HG001.jsonl.tmp0'
+python: can't open file '/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/data_pipelines/savanna/savanna_repo/savanna/tools/preprocess_data.py': [Errno 2] No such file or directory
+rm: cannot remove '/HG001.jsonl': No such file or directory
+mkdir: missing operand
+Try 'mkdir --help' for more information.
+multiprocessing.pool.RemoteTraceback: 
+"""
+Traceback (most recent call last):
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 125, in worker
+    result = (True, func(*args, **kwds))
+                    ^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 48, in mapstar
+    return list(map(*args))
+           ^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/bam_to_jsonl.py", line 36, in _process_chunk
+    with open(tmp_path, 'w') as f:
+         ^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/HG002.jsonl.tmp0'
+"""
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/bam_to_jsonl.py", line 87, in <module>
+    tmp_paths = pool.map(_process_chunk, tasks)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 367, in map
+    return self._map_async(func, iterable, mapstar, chunksize).get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 774, in get
+    raise self._value
+PermissionError: [Errno 13] Permission denied: '/HG002.jsonl.tmp0'
+python: can't open file '/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/data_pipelines/savanna/savanna_repo/savanna/tools/preprocess_data.py': [Errno 2] No such file or directory
+rm: cannot remove '/HG002.jsonl': No such file or directory
+mkdir: missing operand
+Try 'mkdir --help' for more information.
+multiprocessing.pool.RemoteTraceback: 
+"""
+Traceback (most recent call last):
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 125, in worker
+    result = (True, func(*args, **kwds))
+                    ^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 48, in mapstar
+    return list(map(*args))
+           ^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/bam_to_jsonl.py", line 36, in _process_chunk
+    with open(tmp_path, 'w') as f:
+         ^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/HG003.jsonl.tmp4'
+"""
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/bam_to_jsonl.py", line 87, in <module>
+    tmp_paths = pool.map(_process_chunk, tasks)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 367, in map
+    return self._map_async(func, iterable, mapstar, chunksize).get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/leonardo/home/userexternal/tducci00/micromamba/envs/dl_benchmark/lib/python3.11/multiprocessing/pool.py", line 774, in get
+    raise self._value
+PermissionError: [Errno 13] Permission denied: '/HG003.jsonl.tmp4'
+python: can't open file '/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_prepare/savanna/data_pipelines/savanna/savanna_repo/savanna/tools/preprocess_data.py': [Errno 2] No such file or directory
+rm: cannot remove '/HG003.jsonl': No such file or directory

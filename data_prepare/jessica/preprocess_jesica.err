@@ -1,2 +1,0 @@
-/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/jesica/make_baitorch.py:195: UserWarning: Both bin_sizes/bin_proportions and bin_size are passed; bin_size will be ignored
-  warnings.warn('Both bin_sizes/bin_proportions and bin_size are passed; bin_size will be ignored')

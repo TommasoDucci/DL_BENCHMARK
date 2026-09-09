@@ -1,4 +1,5 @@
 import math
+import random
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -99,6 +100,9 @@ class MultiHeadAttention(nn.Module):
         if self.embed_func is not None:
             q,k = self.embed_func(q,k)
 
+        if attn_mask is not None:
+            attn_mask = attn_mask.to(q.dtype).masked_fill(attn_mask == 0, float('-inf')).masked_fill(attn_mask == 1, 0.0)
+
         x = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask)   # (B, H, L, D)
         x = x.transpose(1, 2).reshape(B, L, H * D)    # (B, L, H*D)
         x = self.proj(x)
@@ -194,11 +198,13 @@ class Lm_head(nn.Sequential):
 
 ############NTv3 ipse##############
 class NucleotideTransformer3(nn.Module):
-    def __init__(self,token_space_dim : int, embed_dim : int, n_downsamples : int, n_stacks : int, 
-                 n_heads : int, key_size : int, ffn_embed_dim : int):
+    def __init__(self,token_space_dim : int, embed_dim : int, n_downsamples : int, n_stacks : int,
+                 n_heads : int, key_size : int, ffn_embed_dim : int, pad_token : int):
 
         super().__init__()
         self.residuals = [0] * n_downsamples
+        self.n_downsamples = n_downsamples
+        self.pad_token = pad_token
         self.embed = partial(F.one_hot, num_classes = token_space_dim)
         apply_rope = partial(RoPE, base_freq = 10000)
                 
@@ -210,9 +216,36 @@ class NucleotideTransformer3(nn.Module):
         self.lm_head = Lm_head(embed_dim, token_space_dim)
 
     def forward(self, x : torch.Tensor, attn_mask : torch.Tensor | None = None) -> torch.Tensor :
+        # temporaly fpatches sequence length bug
+        i = random.choice([1, -1])
+        x = torch.cat([x[:, :i], x[:, i+1:]], dim=1) if i != -1 else x[:, :-1]
+        if attn_mask is not None:
+            attn_mask = torch.cat([attn_mask[:, :i], attn_mask[:, i+1:]], dim=1) if i != -1 else attn_mask[:, :-1]
+
+        stride = 2 ** self.n_downsamples
+        remainder = x.shape[1] % stride
+        if remainder != 0:
+            pad_len = stride - remainder
+            if pad_len < remainder:
+                x = F.pad(x, (0, pad_len), value=self.pad_token)
+                if attn_mask is not None:
+                    attn_mask = F.pad(attn_mask, (0, pad_len), value=0)
+            else:
+                x = x[:, :-remainder]
+                if attn_mask is not None:
+                    attn_mask = attn_mask[:, :-remainder]
+
         x = self.embed(x).float()
         x = self.stem(x)
         x = self.encoder(x)
+
+        if attn_mask is not None:
+            attn_mask = attn_mask.float().unsqueeze(1)
+            for _ in range(self.n_downsamples):
+                attn_mask = F.avg_pool1d(attn_mask, kernel_size=2, stride=2)
+            attn_mask = (attn_mask.squeeze(1) >= 1.0).long()
+            attn_mask = attn_mask.unsqueeze(1).unsqueeze(1)   # (B, L) → (B, 1, 1, L), broadcast su H e L_query
+            
         x = self.transformer_tower(x, attn_mask)
         x = self.decoder(x)
         x = self.lm_head(x)

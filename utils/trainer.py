@@ -9,16 +9,13 @@ Multi  GPU:  torchrun --nproc_per_node=<N> trainer.py
 import contextlib
 import os
 import random
+import sys
 import time
 from functools import partial
 from types import SimpleNamespace
-import sys
-sys.path.append("/leonardo/home/userexternal/tducci00/DS-Analyzer/tool")
-sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna")
-from savanna_overrides_utils import savanna_mlm_fwdbwd, collate_savanna
-from synthetic_data import SyntheticClassificationIterator
-from profiler_utils import DataStallProfiler
-
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from profiler_utils import DataStallProfiler
 
 import torch
 import torch.distributed as dist
@@ -40,8 +37,8 @@ class Trainer:
     def get_config_keys():
         return ("device", "num_workers", "seed", "mlm_args", "grad_clip", "compile")
 
-    def __init__(self, config, model, dataset, tokenizer, optimizer, scheduler=None, 
-                 profiler: DataStallProfiler | None = None):
+    def __init__(self, config, model, dataset, tokenizer, optimizer, scheduler=None,
+                 profiler: "DataStallProfiler | None" = None):
         self.config    = SimpleNamespace(**config)
         self.model     = model
         self.dataset   = dataset
@@ -100,10 +97,11 @@ class Trainer:
                 batch["input_ids"].to(self.device),
                 batch["attention_mask"].to(self.device),
             )
-            L = logits.shape[1]
+            labels = batch["labels"].to(self.device)
+            L = min(logits.shape[1], labels.shape[1])  # to handle cropping or padding during fwd_pass
             losses.append(F.cross_entropy(
-                logits.view(-1, logits.size(-1)),
-                batch["labels"].to(self.device)[:, :L].reshape(-1),
+                logits[:, :L].reshape(-1, logits.size(-1)),
+                labels[:, :L].reshape(-1),
                 ignore_index=-100,
             ).item())
         self.model.train()
@@ -136,7 +134,6 @@ class Trainer:
 
     def logging(self, step, use_wandb, num_steps, loss_accum,profile):
         ms = (time.perf_counter() - self.t0) * 100  # 1000 ms / 10 steps
-        self.t0 = time.perf_counter()
         current_lr = self.optimizer.param_groups[0]["lr"]
         print(f"step {step:6d}/{num_steps} | loss {loss_accum:.4f} "
               f"| lr {current_lr:.2e} | {ms:.1f} ms/step")
@@ -203,9 +200,9 @@ class Trainer:
                         self.profiler.start_compute_tick()
 
                     logits = self.model(input_ids, attn_mask)
-                    L = logits.shape[1]
+                    L = min(logits.shape[1], labels.shape[1])  # to handle cropping or padding during fwd_pass
                     loss   = F.cross_entropy(
-                        logits.view(-1, logits.size(-1)),
+                        logits[:, :L].reshape(-1, logits.size(-1)),
                         labels[:, :L].reshape(-1),
                         ignore_index=-100,
                     ) / grad_accum_steps
@@ -269,10 +266,13 @@ class Trainer:
             if eval_interval is not None:
                 if self.master and step % eval_interval == 0:
                     self.eval(step,val_loader,eval_steps,use_wandb)
-            # ── checkpoint ──────────────────────────────────────────────────── 
+            # ── checkpoint ────────────────────────────────────────────────────
             if save_interval is not None:
                 if self.master and step % save_interval == 0:
                     self.save_checkpoint(step,out_dir)
+
+            if (self.master) and (step % 10 == 0) and (logging):
+                self.t0 = time.perf_counter()
 
         if profile:
             self.profiler.stop_profiler()
@@ -291,6 +291,9 @@ class Trainer:
         return ckpt["step"]
     
     def synthetic_run(self, batch_size, num_steps):
+        sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna")
+        from synthetic_data import SyntheticClassificationIterator
+
         self.history = {"train_loss": [], "val_loss": [], "val_step": []}
 
         random.seed(self.config.seed + self.rank)
@@ -320,6 +323,8 @@ class Trainer:
 def train_savanna(trainer, profile, batch_size,
                   num_steps, grad_accum_steps=1, save_interval=None,
                   out_dir="checkpoints", use_wandb=False, project_name=None,logging = True):
+    sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna")
+    from savanna_overrides_utils import savanna_mlm_fwdbwd, collate_savanna
 
     if project_name is None:
         project_name = 'savanna'

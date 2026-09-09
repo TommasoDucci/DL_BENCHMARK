@@ -7,10 +7,10 @@
 #SBATCH --cpus-per-task=20             
 #SBATCH --gres=gpu:4
 #SBATCH --mem=64G
-#SBATCH --time=24:00:00
+#SBATCH --time=1:00:00
 #SBATCH --qos=boost_qos_lprod
-#SBATCH --output=logs_v2/%j.out
-#SBATCH --error=logs_v2/%j.err
+#SBATCH --output=benchmark_runner_logs/%j.out
+#SBATCH --error=benchmark_runner_logs/%j.err
 #SBATCH --mail-type=ALL 
 #SBATCH --mail-user=t.ducci@student.unisi.it
 
@@ -28,12 +28,12 @@ BATCH_SIZE=512
 NUM_STEPS=1000
 # ── training script + dataset da benchmarkare ──────────────────────
 # editare queste due variabili prima di ogni sbatch per switchare JESICA <-> Savanna
-OUT_DIR=foo
-OUT_DIR_DPIPE=foo
+OUT_DIR=/leonardo_scratch/large/userexternal/tducci00/Benchmark_out/NTv3_100M/jessica
+OUT_DIR_DPIPE=/leonardo_scratch/large/userexternal/tducci00/Benchmark_out/NTv3_100M/jessica/logs
 TRAIN_SCRIPT=/leonardo/home/userexternal/tducci00/DL_BENCHMARK/training_script.py
-DATASET_PATH=/leonardo_scratch/fast/IscrC_KREIOS/JESICA/training
-DATA_PIPELINE=foo
-ARCH=model_name
+DATASET_PATH=/leonardo_scratch/large/userexternal/tducci00/baitorchs_for_benchmark
+DATA_PIPELINE=jesica
+ARCH=NTv3_100M
 
 cd "${DS_ANALYZER}/tool"
 

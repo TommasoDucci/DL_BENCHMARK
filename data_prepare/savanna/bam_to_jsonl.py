@@ -1,6 +1,6 @@
 import sys
 sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/Jessica_fetcher")
-from dataset import BamDataset
+from make_baitorch import make_intervals
 import numpy as np
 import pysam
 import argparse
@@ -14,7 +14,7 @@ def get_train_sequence(read, meth, pad_length):
     is_reverse = '-' if read.is_reverse else '+'
     sequence = list(read.query_sequence)
     if meth:
-        mods = read.modified_bases
+        mods = read.modified_bases or {}
         meth_passed = [pos for k, v in mods.items()
                        if k[0] == 'C' and k[2] == 'm'
                        for (pos, qual) in v if qual > 217]
@@ -70,7 +70,7 @@ if __name__ == '__main__':
         contigs = args.contigs.split(',')
     bam.close()
 
-    intervals = BamDataset._make_intervals(args.bam_path, contigs, bin_size=args.bin_size)
+    intervals = make_intervals(args.bam_path, contigs, bin_sizes=args.bin_size)
 
     if args.workers <= 1:
         tmp_paths = [_process_chunk((args.bam_path, args.meth, intervals, args.out_file + '.tmp0',

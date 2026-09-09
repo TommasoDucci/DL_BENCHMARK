@@ -12,28 +12,14 @@ sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipeline
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo/savanna')
 from savanna import mpu
 from dataset import BamDataset, MultiBamDataset, GenomicTokenizer
+from experiment_dataclass import Experiment
+from nanopore_methylation_experiment import parse_tag, encode_read_meta, decode_baitorch_read, prepare_seq, order_func_ascending
 from profiler_utils import DataStallProfiler
 from savanna.data.data_utils import build_the_dataset
 from savanna.tokenizer.tokenizer import GenomicCharTokenizer
+import glob
 
 if __name__ == '__main__':
-    #out_dir = '/leonardo_scratch/large/userexternal/tducci00/JESICA/training/real_deal/100k'
-
-    #cfg = NTv3Config(
-    #    vocab_size=10,
-    #    token_embed_dim=16,
-    #    embed_dim=512,
-    #    ffn_dim=1024,
-    #    n_heads=8,
-    #    head_dim=64,
-    #    n_layers=6,
-    #    n_downsamples=5,
-    #    rope_base=10_000,
-    #    pad_token_id=0
-    #)
-    #
-    #Jesica = Core(cfg)
-
 
     def parse_args():
         parser = ArgumentParser()
@@ -62,16 +48,27 @@ if __name__ == '__main__':
 
     def get_bam_dataset(dataset_path, outdir):
         contigs = ['chr' + str(x) for x in range(1, 23)]
-        
+        experiment = Experiment(parse_tag=parse_tag,
+                                encode_read_meta=encode_read_meta,
+                                decode_baitorch_read=decode_baitorch_read,
+                                prepare_seq=prepare_seq,
+                                bin_lengths=4096,
+                                experiment_name='4096_benchmark',
+                                order_func=order_func_ascending)
+
         if os.path.isdir(dataset_path):
-            bams = [b for b in os.listdir(dataset_path) if b.endswith("*.bam")]
-            baitorch_dirs = [dataset_path] * len(bams)
+            # dataset_path = cartella dei baitorch (una sottocartella per sample, es.
+            # baitorchs_for_benchmark/<SAMPLE>/), i BAM grezzi vivono altrove sotto GIAB/basecalled
+            baitorch_dirs = sorted(glob.glob(dataset_path + '/*'))
+            samples = [os.path.basename(d) for d in baitorch_dirs]
+            bams_main_dir = '/leonardo_scratch/large/userexternal/tducci00/nanopore_ds/GIAB/basecalled'
+            bams = [glob.glob(f'{bams_main_dir}/{s}/unmerged/SUP/*bam')[0] for s in samples]
         elif type(dataset_path)==list:
             bams = [b for b in dataset_path]
             baitorch_dirs = [os.path.dirname(b) for b in dataset_path]
         bam_ds_list = [BamDataset(bam_path=b, baitorch_dir=baitorch_dirs[i],
-                                   contigs=contigs) for i,b in enumerate(bams)]
-        ds = MultiBamDataset(bam_ds_list, outdir)    
+                                   contigs=contigs, experiment=experiment) for i,b in enumerate(bams)]
+        ds = MultiBamDataset(datasets=bam_ds_list, out_dir_logs=outdir, experiment=experiment)
 
         return ds
     
@@ -126,7 +123,12 @@ if __name__ == '__main__':
         return trainer
     
     args = parse_args()
-    model = 'foo'
+
+    tokenizer = GenomicTokenizer()
+    Jesica = NucleotideTransformer3(token_space_dim = 10, embed_dim = 768, n_downsamples = 7, 
+                                    n_stacks = 6, n_heads = 12, key_size = 64, 
+                                    ffn_embed_dim = 3072, pad_token = tokenizer.pad_token_id)
+    model = Jesica
     profile = args.profile
     
     #instance DataStallProfiler
