@@ -6,3 +6,8 @@ benchmark_runner_logs
 /data_prepare/jessica/*out
 /data_prepare/savanna/*err
 /data_prepare/savanna/*out
+
+# symlinks to external repos/forks, machine-local paths — see SET-UP.md
+/data_pipelines/Jessica_fetcher
+/data_pipelines/savanna/savanna_repo
+/utils/DS-Analyzer

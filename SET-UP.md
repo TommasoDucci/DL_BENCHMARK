@@ -9,7 +9,7 @@ Clone (or point to your existing clone of) `Jessica_fetcher`, then link it into
 `data_pipelines/`:
 
 ```bash
-ln -s /path/to/Jessica_fetcher /leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/Jessica_fetcher
+ln -s /path/to/Jessica_fetcher DL_BENCHMARK/data_pipelines/Jessica_fetcher
 ```
 
 ## 2. savanna (fork)
@@ -18,7 +18,7 @@ Clone my fork of `savanna` (origin = my fork, upstream = Zymrael/savanna), then 
 `savanna_repo` inside `data_pipelines/savanna/`:
 
 ```bash
-ln -s /path/to/savanna /leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo
+ln -s /path/to/savanna DL_BENCHMARK/data_pipelines/savanna/savanna_repo
 ```
 
 ## 3. DS-Analyzer (fork)
@@ -27,7 +27,7 @@ Clone my fork of `DS-Analyzer` (Microsoft's data-stall profiling tool), then lin
 `utils/`:
 
 ```bash
-ln -s /path/to/DS-Analyzer /leonardo/home/userexternal/tducci00/DL_BENCHMARK/utils/DS-Analyzer
+ln -s /path/to/DS-Analyzer DL_BENCHMARK/utils/DS-Analyzer
 ```
 
 ## Verify
