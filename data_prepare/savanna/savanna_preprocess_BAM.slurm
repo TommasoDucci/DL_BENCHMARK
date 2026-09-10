@@ -44,7 +44,7 @@ for b in "${BAMS[@]}"; do
       --pad_length 4096
 
     # 2. JSONL → .bin/.idx
-    python ${DL_BENCHMARK}/data_pipelines/savanna/savanna_repo/savanna/tools/preprocess_data.py \
+    python ${DL_BENCHMARK}/data_pipelines/savanna/savanna_repo/tools/preprocess_data.py \
       --input ${OUT_DIR}/${SAMPLE}.jsonl \
       --jsonl-keys text \
       --tokenizer-type GenomicCharTokenizer \

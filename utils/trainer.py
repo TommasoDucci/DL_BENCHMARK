@@ -291,7 +291,7 @@ class Trainer:
         return ckpt["step"]
     
     def synthetic_run(self, batch_size, num_steps):
-        sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna")
+        sys.path.append("/leonardo/home/userexternal/tducci00/DL_BENCHMARK/utils/DS-Analyzer/tool")
         from synthetic_data import SyntheticClassificationIterator
 
         self.history = {"train_loss": [], "val_loss": [], "val_step": []}

@@ -7,7 +7,7 @@ from argparse import ArgumentParser
 from types import SimpleNamespace
 import os
 import sys
-sys.path.append('/leonardo/home/userexternal/tducci00/DS-Analyzer/tool')
+sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/utils/DS-Analyzer/tool')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/Jessica_fetcher')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo/savanna')
 from savanna import mpu

@@ -20,7 +20,7 @@ eval "$("$MAMBA_EXE" shell hook --shell bash --root-prefix "$MAMBA_ROOT_PREFIX" 
 micromamba activate dl_benchmark
 
 
-DS_ANALYZER=/leonardo/home/userexternal/tducci00/DS-Analyzer
+DS_ANALYZER=/leonardo/home/userexternal/tducci00/DL_BENCHMARK/utils/DS-Analyzer
 MASTER_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
 MASTER_PORT=29500
 
