@@ -1,3 +1,8 @@
 CLAUDE.md
 __pycache__/
 *.pyc
+benchmark_runner_logs
+/data_prepare/jessica/*err
+/data_prepare/jessica/*out
+/data_prepare/savanna/*err
+/data_prepare/savanna/*out

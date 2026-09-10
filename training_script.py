@@ -37,6 +37,7 @@ if __name__ == '__main__':
         parser.add_argument("--synthetic", action="store_true")
         parser.add_argument("--suffix", type=str, default=None)   # richiesto da DataStallProfiler, non passato da harness.py
         parser.add_argument("--profile", action="store_true")
+        parser.add_argument("--logging", action="store_true")
         parser.add_argument("--dataset",type=str,default=None)
         parser.add_argument("--data_pipeline",type=str,default=None)
         parser.add_argument("--outdir_logs", type=str, default=None)
@@ -130,6 +131,7 @@ if __name__ == '__main__':
                                     ffn_embed_dim = 3072, pad_token = tokenizer.pad_token_id)
     model = Jesica
     profile = args.profile
+    logging = args.logging
     
     #instance DataStallProfiler
     if profile:
@@ -179,7 +181,7 @@ if __name__ == '__main__':
             trainer = Trainer(config=trainer_configs, model=model, dataset=ds_train, tokenizer=tokenizer, 
                       optimizer=optim, scheduler=scheduler, profiler=profiler)
             trainer.train(batch_size=args.batch_size, num_steps=args.num_minibatches, save_interval=None, out_dir=out_dir,
-                    eval_interval=None)
+                    eval_interval=None, logging=logging)
         
         elif args.data_pipeline == 'savanna':
             logs_savanna_dir = args.outdir_logs + "/logs_savanna"
@@ -194,6 +196,6 @@ if __name__ == '__main__':
 
             train_savanna(trainer, profile, batch_size=args.batch_size,
                   num_steps = args.num_minibatches, grad_accum_steps=1, save_interval=None,
-                  out_dir=out_dir, use_wandb=False, project_name=None,logging = True)
+                  out_dir=out_dir, use_wandb=False, project_name=None,logging = logging)
         
         

@@ -1,70 +1,92 @@
 # Stato del progetto — DL_BENCHMARK
 
-Verificato riga per riga contro il codice/filesystem reale il 2026-09-01 (sostituisce
-`PROBLEMS.md` e `KNOWN_ISSUES.md`, entrambi disallineati dallo stato attuale — es.
-`PROBLEMS.md` dava per "già corretto" un bug in `make_baitorch.slurm` che invece era ancora
-presente).
+Verificato riga per riga contro il codice/filesystem reale il 2026-09-09 (sostituisce la
+versione del 2026-09-01, in gran parte risolta in questa sessione).
 
-## Bloccanti per un lancio del training (ordine di impatto)
+## Bloccanti chiusi in questa sessione (2026-09-09)
 
-### 1. Import rotto — `from ds_v2 import BamDataset`
-- `training_script.py:3`
-- `data_prepare/savanna/bam_to_jsonl.py:2-3`
+- **Import `ds_v2` rotto** in `training_script.py`/`bam_to_jsonl.py` — risolto, entrambi usano
+  `from dataset import ...` / `from make_baitorch import make_intervals`.
+- **`DATASET_PATH` in `benchmark_runner.slurm`** — aggiornato a
+  `/leonardo_scratch/large/userexternal/tducci00/baitorchs_for_benchmark`.
+- **`get_bam_dataset()` non passava `experiment`** — `training_script.py` ora costruisce un
+  `Experiment` (hook di `nanopore_methylation_experiment.py`, `bin_lengths=4096`,
+  `experiment_name='4096_benchmark'`) e lo passa sia a `BamDataset` che a `MultiBamDataset`
+  (quest'ultima anche con keyword args corretti: `datasets=`, `out_dir_logs=`, non più posizionali
+  sbagliati).
+- **Glob dei BAM rotto** (`os.listdir(...).endswith("*.bam")`) — `get_bam_dataset()` ora deriva i
+  sample da `glob.glob(dataset_path + '/*')` (cartelle baitorch per-sample) e risale al BAM
+  originale sotto `.../nanopore_ds/GIAB/basecalled/<SAMPLE>/unmerged/SUP/*bam` (path GIAB
+  hardcoded, coerente con `training.py` di riferimento in
+  `JESICA/training/training.py`).
+- **`model = 'foo'`** — istanziato `NucleotideTransformer3(token_space_dim=10, embed_dim=768,
+  n_downsamples=7, n_stacks=6, n_heads=12, key_size=64, ffn_embed_dim=3072, pad_token=...)`.
+- **`make_baitorch.py` — pickling delle funzioni experiment**: `ProcessPoolExecutor.map` falliva
+  perché `encode_read_meta`/`parse_tag` (moduli caricati via `spec_from_file_location`) non sono
+  ripicklabili nei worker. Fix: `initializer=_init_worker` ricostruisce l'`Experiment` una volta
+  per processo da `experiment_file` + `func_args` (entrambi picklabili), `process_bin` legge le
+  funzioni dalla globale `_worker_experiment` invece di riceverle come argomento.
+- **`make_baitorch.py` — bin senza read**: `process_bin` ritornava crash
+  (`np.concatenate([])`) su bin senza overlap con nessuna read — capita sistematicamente ai
+  bordi dei contigi (telomeri/gap di assemblaggio: confermato su GIAB HG001, tutti i 22 primi
+  bin e tutti i 22 ultimi bin di ogni cromosoma canonico sono vuoti). Fix: `process_bin` ritorna
+  `None` per bin vuoti, `make_baitorch()` li filtra da `results`/`ids`.
+- **`make_baitorch.py:bin_read` — guardia mancante**: `read.query_sequence is None` non era più
+  controllato (perso in un refactor) → `TypeError` su read senza SEQ (secondarie/supplementari).
+  Ripristinato.
+- **`make_baitorch.py:bin_read` — `|` invece di `or`**: `(len(valid) == 0) | (...)` valuta
+  sempre entrambi gli operandi (bitwise, non short-circuit) → `IndexError` su `valid[-1]` quando
+  `valid` è vuoto. Fix: `or` per il vero short-circuit.
+- **`make_baitorch.py` — warning `bin_size` fuorviante**: scattava anche quando l'utente passava
+  solo `--bin_sizes`/`--bin_proportions` (il caso normale), perché `--bin_size` aveva
+  `default=4096` invece di `None`. Fix: default `None`, warning solo su vero conflitto, più un
+  nuovo warning esplicito se nessuno dei due è passato (fallback a 4096).
+- **`bam_to_jsonl.py`**: stesso giro di fix — `read.modified_bases or {}` (guardia su tag di
+  metilazione assenti), path aggiornati al symlink `Jessica_fetcher`.
+- **`savanna_preprocess_BAM.slurm`**: tokenizer `CharLevelTokenizer` → `GenomicCharTokenizer`
+  (vocab custom a 10 simboli, coerente con JESICA); typo `OUTDIR`/`OUT_DIR` che lasciava
+  `OUT_DIR` vuota (→ path assoluti dalla root, `PermissionError`); path relativo di
+  `preprocess_data.py` senza `${DL_BENCHMARK}/` (risolveva rispetto alla cwd del job, non alla
+  repo).
+- **`make_baitorch.slurm`**: `SAMPLES` non era slice-ato ai primi 3 elementi come `BAMS` →
+  allineamento `SAMPLES`/`BAMS` con `OUTDIRS` implicito e fragile (dipendeva dall'ordinamento
+  alfabetico di due glob indipendenti). Fix: `SAMPLES=("${SAMPLES_GIAB[@]:0:3}")`.
 
-Il modulo è stato rinominato in `dataset.py`, questi due import non sono stati aggiornati →
-`ImportError` immediato in entrambi gli script. Nota: `training_script.py:14` ha *anche* un
-secondo import corretto (`from dataset import BamDataset, MultiBamDataset, GenomicTokenizer`) —
-residuo di un refactor a metà, l'import rotto a riga 3 va solo rimosso.
+## Simlink `Jessica_fetcher` (nuova struttura, 2026-09-07/08)
 
-### 2. `DATASET_PATH` in `benchmark_runner.slurm` non esiste
-`benchmark_runner.slurm:34` → `/leonardo_scratch/fast/IscrC_KREIOS/JESICA/training` non esiste
-(la cartella `IscrC_KREIOS/` contiene solo `Brain4Sight`, `ENEO_output`, `Merkel`,
-`mr_benchmark`).
+`Jessica_fetcher` (repo standalone in `/leonardo/home/userexternal/tducci00/Jessica_fetcher`,
+branch `main`) è ora linkato via symlink sia in `DL_BENCHMARK/data_pipelines/Jessica_fetcher`
+che in `JESICA/training/utils/Jessica_fetcher` — non più copiato a mano nelle due repo. Import
+da aggiornare di conseguenza ovunque si faccia `sys.path.append(.../jesica)` (vecchio nome
+cartella, minuscolo) o `from utils.dataset import ...` (va `from utils.Jessica_fetcher.dataset
+import ...` quando si passa per un package, es. in `JESICA/training/training.py`).
 
-### 3. `get_bam_dataset()` non passa `experiment` (obbligatorio)
-`training_script.py:72-74` — `BamDataset(...)` e `MultiBamDataset(...)` sono chiamate senza
-`experiment`, parametro obbligatorio (nessun default) in `dataset.py` da quando è stato
-aggiunto in un refactor successivo. `TypeError` a runtime sul branch `--data_pipeline jesica`.
+## Dati preprocessati pronti (2026-09-09)
 
-### 4. `os.listdir(...).endswith("*.bam")` non fa match glob
-`training_script.py:67` — l'asterisco è letterale in `str.endswith`, non un wildcard. Anche
-corretto in `.endswith(".bam")` non basta: le cartelle reali (`baitorchs_MLM_ONT*/`) hanno
-sottocartelle per sample, non file `.bam` diretti — serve logica ricorsiva o riuso diretto delle
-liste `SAMPLES_GIAB`/`BAMS_GIAB` già costruite in `make_baitorch.slurm`.
-
-### 5. `baitorchs_MLM_ONT_v2/` è vuota
-Nessun dato preprocessato pronto per il branch JESICA — `make_baitorch.slurm` non risulta
-ancora eseguito con successo su quell'output dir. Bloccante indipendente dai bug sopra: anche
-risolti tutti, il training JESICA non ha dati da leggere finché questo step non gira.
-
-### 6. `model = 'foo'` — modello mai istanziato
-`training_script.py:129` — sia il branch synthetic che quello reale chiamano
-`model.parameters()` su una stringa. Il blocco commentato che dovrebbe costruire il modello
-(righe 22-35) usa un'API morta (`NTv3Config`/`Core`) che non esiste più nel codebase — va
-eliminato, non scommentato. La classe reale è `NucleotideTransformer3` in
-`utils/ntv3_blocks.py:196`, firma:
-```
-NucleotideTransformer3(token_space_dim, embed_dim, n_downsamples, n_stacks, n_heads, key_size, ffn_embed_dim)
-```
-Decisione ancora aperta: quali valori usare per questi iperparametri (vocab_size=10 fissato dal
-resto della pipeline, gli altri da scegliere).
+- **JESICA**: `/leonardo_scratch/large/userexternal/tducci00/baitorchs_for_benchmark/{HG001,HG002,HG003}/`
+  — `4096_benchmark_baitorch.npy`, `4096_benchmark_baitorch_slices.npy`,
+  `4096_benchmark_bin_map.pkl` (bin_size fisso 4096, generato da `make_baitorch.slurm`).
+- **Savanna**: `/leonardo_scratch/large/userexternal/tducci00/Savanna_dataset/4096b/` —
+  `{HG001,HG002,HG003}_text_GenomicCharTokenizer_document.{bin,idx}`.
 
 ## Non bloccanti ma da tenere a mente
 
-- **`nanopore_methylation_experiment.py:93`** (`order_func_descending`) chiama
+- **`nanopore_methylation_experiment.py`** (`order_func_descending`) chiama
   `np.argsort(descending=True)` — kwarg che non esiste in NumPy (è di PyTorch). Codice morto per
   ora: nessuno lo richiama esplicitamente come `order_func`.
-- **`DS-Analyzer/tool/harness.py:292` `get_dataset_stats()`** — non patchata, assume layout
+- **`DS-Analyzer/tool/harness.py` `get_dataset_stats()`** — non patchata, assume layout
   ImageNet (`<dir_path>/train/`, un file per sample). Non capisce né BAM+baitorch (JESICA) né
   bin/idx (Savanna). Non crasha (warning silenzioso via `os.system`, nessuna eccezione) ma
   produce statistiche vuote/fuorvianti. Decisione aperta: autodetect da estensione/contenuto del
   path, flag CLI esplicito, o try/except a cascata.
-- **`benchmark_runner.slurm`** ha placeholder letterali da editare a mano prima di ogni sbatch:
-  `OUT_DIR=foo`, `OUT_DIR_DPIPE=foo`, `DATA_PIPELINE=foo`, `ARCH=model_name`. Nessuna validazione
-  se ci si dimentica.
-- **`savanna_preprocess_BAM.slurm`** ha `BAMS=(foo)` e `OUT_DIR=foo` da compilare, più una
-  dipendenza implicita dalla cwd al momento del submit (nessun `cd` esplicito verso la repo
-  prima di invocare `preprocess_data.py` con path relativo).
+- **Ramo `savanna` di `training_script.py`** — non ancora testato end-to-end in questa sessione
+  (solo review statica). `build_the_dataset(data_prefix=...)` con `DATASET_PATH` puntato alla
+  cartella `Savanna_dataset/4096b/` intera (3 sample) — da verificare se `data_prefix` gestisce
+  multi-file o si aspetta un prefisso singolo per-sample.
+- **VRAM non verificata**: `benchmark_runner.slurm` usa `BATCH_SIZE=512`, seq_len 4096,
+  `NucleotideTransformer3` con `embed_dim=768`/`n_stacks=6`/`n_heads=12` su 4 GPU. La RAM CPU per
+  il batch grezzo è trascurabile (~16 MB); il rischio reale è OOM lato GPU per attivazioni +
+  optimizer state di AdamW, non ancora verificato con un lancio.
 - **`transformer_engine`** crash all'import (`libnvrtc` non trovata via `ldconfig -p`, non
   registrata nella cache di sistema per un env isolato). Non blocca la data pipeline, serve solo
   per training reale con Savanna.
@@ -76,12 +98,11 @@ resto della pipeline, gli altri da scegliere).
 
 - Risoluzione del package `savanna` via `sys.path.append` in `training_script.py`/`trainer.py`
 - `savanna.mpu`, `savanna.data.data_utils.build_the_dataset`,
-  `savanna.tokenizer.tokenizer.GenomicCharTokenizer`, `CharLevelTokenizer`
+  `savanna.tokenizer.tokenizer.GenomicCharTokenizer`
 - `dataset.py`: `BamDataset`, `MultiBamDataset`, `GenomicTokenizer` tutte presenti e coerenti
 - `experiment_dataclass.Experiment` / `Experiment_args`
+- `trainer.py`: `stop_profiler()` già chiamato correttamente a fine training (gap segnalato in
+  versioni precedenti di questo documento, già chiuso)
 - `DS-Analyzer/tool`: esistenza, `DataStallProfiler`, `SyntheticClassificationIterator`
 - Input BAM GIAB (`/leonardo_scratch/large/userexternal/tducci00/nanopore_ds/GIAB/basecalled`):
   7 sample (HG001-HG007), un bam ciascuno sotto `unmerged/SUP/`
-- `data_prepare/jessica/make_baitorch.slurm`: bug `SAMPLES` non definito già corretto
-  (2026-09-01)
-- `savanna_overrides_utils.py`, `utils/ds_beta.py`: nessun import o simbolo rotto trovato

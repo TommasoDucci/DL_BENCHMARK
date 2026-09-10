@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=benchmark_runner
 #SBATCH --partition=boost_usr_prod     
-#SBATCH --account=IscrC_KREIOS         
+#SBATCH --account=IscrC_MIMIR         
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1            
 #SBATCH --cpus-per-task=20             
@@ -51,4 +51,6 @@ srun python harness.py \
     "$TRAIN_SCRIPT" \
     --dataset "$DATASET_PATH" \
     --data_pipeline "$DATA_PIPELINE" \
-    --outdir_logs "$OUT_DIR_DPIPE"
+    --outdir_logs "$OUT_DIR_DPIPE" \
+    --profile
+    # --logging  # riattivare per stampare loss/lr durante il benchmark

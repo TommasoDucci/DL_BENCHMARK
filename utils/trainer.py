@@ -141,8 +141,8 @@ class Trainer:
         if use_wandb:
             import wandb
             wandb.log({"train/loss": loss_accum, "train/lr": current_lr}, step=step)
-        if profile:
-            self.profiler.sample_gpu()
+        #if profile:
+        #    self.profiler.sample_gpu()
         return
 
     def save_checkpoint(self,step,out_dir):
