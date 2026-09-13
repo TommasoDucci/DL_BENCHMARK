@@ -9,7 +9,7 @@ import os
 import sys
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/utils/DS-Analyzer/tool')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/Jessica_fetcher')
-sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo/savanna')
+sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo')
 from savanna import mpu
 from dataset import BamDataset, MultiBamDataset, GenomicTokenizer
 from experiment_dataclass import Experiment
@@ -149,7 +149,7 @@ if __name__ == '__main__':
         weight_decay=0.03
         )
         scheduler = SchedulerWithWarmUp(warmup_steps=20000, lr_target=4e-4, scheduler=CosineAnnealingLR(eta_min=2e-4, optimizer=optim, T_max=50000))
-        tokenizer = GenomicTokenizer()
+        tokenizer = GenomicCharTokenizer()
         mlm_args = {'return_tensors' : 'pt'}
 
 

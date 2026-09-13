@@ -3,6 +3,16 @@
 Verificato riga per riga contro il codice/filesystem reale il 2026-09-09 (sostituisce la
 versione del 2026-09-01, in gran parte risolta in questa sessione).
 
+## Bloccanti chiusi il 2026-09-12
+
+- **`ModuleNotFoundError: No module named 'savanna'`** in `training_script.py` (job
+  57339738) — `sys.path.append(...)` puntava a
+  `data_pipelines/savanna/savanna_repo/savanna` (dentro il package) invece che a
+  `data_pipelines/savanna/savanna_repo` (la repo root, che contiene il package `savanna/`).
+  Fix: rimosso l'ultimo `/savanna` dal path appeso. Verificato che tutti gli import di
+  `training_script.py` (incluso `savanna.mpu`, `savanna.data.data_utils`,
+  `savanna.tokenizer.tokenizer`) risolvono con l'env `dl_benchmark`.
+
 ## Bloccanti chiusi in questa sessione (2026-09-09)
 
 - **Import `ds_v2` rotto** in `training_script.py`/`bam_to_jsonl.py` — risolto, entrambi usano

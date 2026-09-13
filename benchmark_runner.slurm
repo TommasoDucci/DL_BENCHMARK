@@ -6,11 +6,11 @@
 #SBATCH --ntasks-per-node=1            
 #SBATCH --cpus-per-task=20             
 #SBATCH --gres=gpu:4
-#SBATCH --mem=64G
-#SBATCH --time=1:00:00
+#SBATCH --mem=0
+#SBATCH --time=0:30:00
 #SBATCH --qos=boost_qos_lprod
-#SBATCH --output=benchmark_runner_logs/%j.out
-#SBATCH --error=benchmark_runner_logs/%j.err
+#SBATCH --output=benchmark_runner_logs/debug.out
+#SBATCH --error=benchmark_runner_logs/debug.err
 #SBATCH --mail-type=ALL 
 #SBATCH --mail-user=t.ducci@student.unisi.it
 
@@ -24,7 +24,7 @@ DS_ANALYZER=/leonardo/home/userexternal/tducci00/DL_BENCHMARK/utils/DS-Analyzer
 MASTER_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
 MASTER_PORT=29500
 
-BATCH_SIZE=512
+BATCH_SIZE=128
 NUM_STEPS=1000
 # ── training script + dataset da benchmarkare ──────────────────────
 # editare queste due variabili prima di ogni sbatch per switchare JESICA <-> Savanna
