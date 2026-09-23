@@ -120,9 +120,28 @@ def get_mlm_masks_override(
     return masked_tokens, loss_mask, position_ids, attention_mask
 
 ####added####
-def collate_savanna(batch):
+def collate_savanna(batch, pad_id, mask_id, vocab_size):
     # SequenceDataset.__getitem__ -> {"text": np.array(int64)} già in id-space
-    return torch.stack([torch.from_numpy(sample["text"]) for sample in batch])
+    # masking MLM fatto qui (nel worker del DataLoader, CPU) invece che nel training loop:
+    # cosi' e' asincrono/nascosto dietro il compute GPU del batch precedente, come il
+    # collator HF usato da JESICA (vedi profiler_asimmetries.md)
+    tokens = torch.stack([torch.from_numpy(sample["text"]) for sample in batch])
+    masked_tokens, loss_mask, position_ids, attention_mask = get_mlm_masks_override(
+        tokens,
+        pad_token=pad_id,
+        eod_token=None,
+        eod_mask_loss=False,
+        pad_mask_loss=True,
+        padded_vocab_size=vocab_size,
+        mask_token_id=mask_id,
+    )
+    return {
+        "tokens": tokens,
+        "masked_tokens": masked_tokens,
+        "loss_mask": loss_mask,
+        "position_ids": position_ids,
+        "attention_mask": attention_mask,
+    }
 
 ###added####
 def savanna_mlm_fwdbwd(trainer,data_loader,pad_id,mask_id, grad_accum_steps, profile = False):
@@ -140,31 +159,25 @@ def savanna_mlm_fwdbwd(trainer,data_loader,pad_id,mask_id, grad_accum_steps, pro
         if profile:
             profiler.start_data_tick()
         try:
-            tokens = next(trainer.data_it)
+            batch = next(trainer.data_it)
         except StopIteration:
             trainer.data_it = iter(data_loader)
-            tokens          = next(trainer.data_it)
+            batch           = next(trainer.data_it)
         if profile:
             profiler.stop_data_tick()
 
         if profile:
             profiler.start_memcpy_tick()
 
-        tokens = tokens.to(device)
+        tokens         = batch["tokens"].to(device)
+        input_ids      = batch["masked_tokens"].to(device)
+        loss_mask      = batch["loss_mask"].to(device)
+        attention_mask = batch["attention_mask"].to(device)
+        # position_ids non spostato su device: NucleotideTransformer3 usa RoPE, non lo consuma
 
         if profile:
             torch.cuda.synchronize()
             profiler.stop_memcpy_tick()
-
-        input_ids, loss_mask, position_ids, attention_mask = get_mlm_masks_override(
-            data=tokens,
-            pad_token=pad_id,
-            eod_token=None,
-            eod_mask_loss=False,
-            pad_mask_loss=True,
-            padded_vocab_size=len(tokenizer.vocab),
-            mask_token_id=mask_id,
-        )
 
         sync_ctx = contextlib.nullcontext() if (
                     not trainer.ddp or micro == grad_accum_steps - 1

@@ -332,16 +332,18 @@ def train_savanna(trainer, profile, batch_size,
     profile, ds_train, _, collate = trainer.init_train(use_wandb, project_name,
                                                             batch_size, out_dir, num_steps,
                                                             grad_accum_steps, split = None)
+    pad_id = trainer.tokenizer.pad_id
+    mask_id = trainer.tokenizer.mask_id
+    vocab_size = len(trainer.tokenizer.vocab)
+
     loader = DataLoader(ds_train,
                         batch_size=batch_size,
                         num_workers=trainer.config.num_workers,
                         pin_memory=True,
-                        collate_fn=collate_savanna,
+                        collate_fn=partial(collate_savanna, pad_id=pad_id, mask_id=mask_id, vocab_size=vocab_size),
                         multiprocessing_context='spawn' if trainer.config.num_workers > 0 else None,
                         shuffle = False
                         )
-    pad_id = trainer.tokenizer.pad_id
-    mask_id = trainer.tokenizer.mask_id
 
     trainer.model.train()
     trainer.data_it = iter(loader)

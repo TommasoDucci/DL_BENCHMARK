@@ -1,3 +1,8 @@
+import os
+import sys
+
+sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK')
+
 from utils.trainer import Trainer, SchedulerWithWarmUp, train_savanna
 from utils.ntv3_blocks import NucleotideTransformer3
 from torch.optim import AdamW
@@ -5,8 +10,6 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 import torch.distributed as dist
 from argparse import ArgumentParser
 from types import SimpleNamespace
-import os
-import sys
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/utils/DS-Analyzer/tool')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/Jessica_fetcher')
 sys.path.append('/leonardo/home/userexternal/tducci00/DL_BENCHMARK/data_pipelines/savanna/savanna_repo')
@@ -95,7 +98,7 @@ if __name__ == '__main__':
 
             trainer = Trainer(config=trainer_args.config, model=trainer_args.model, dataset=None,
                               tokenizer=trainer_args.tokenizer,
-                              optimizer=trainer_args.optim,
+                              optimizer=trainer_args.optimizer,
                               scheduler=trainer_args.scheduler,
                               profiler=trainer_args.profiler)
             mpu.initialize_model_parallel(model_parallel_size=1,pipe_parallel_size=1,
@@ -117,7 +120,7 @@ if __name__ == '__main__':
             ds_train = get_savanna_dataset(args.dataset,args.batch_size,args.num_minibatches)
             trainer = Trainer(config=trainer_args.config, model=trainer_args.model, dataset=ds_train,
                               tokenizer=trainer_args.tokenizer,
-                              optimizer=trainer_args.optim,
+                              optimizer=trainer_args.optimizer,
                               scheduler=trainer_args.scheduler,
                               profiler=trainer_args.profiler)
 
@@ -135,8 +138,9 @@ if __name__ == '__main__':
     
     #instance DataStallProfiler
     if profile:
-        profiler_args = SimpleNamespace(**{'suffix' : args.suffix, 'local_rank' : args.local_rank, 'synthetic' : args.synthetic, 
-                                           'num_minibatches' : args.num_minibatches})
+        profiler_args = SimpleNamespace(**{'suffix' : args.suffix, 'local_rank' : args.local_rank, 'synthetic' : args.synthetic,
+                                           'num_minibatches' : args.num_minibatches, 'world_size' : args.world_size,
+                                           'batch_size' : args.batch_size})
         profiler = DataStallProfiler(profiler_args)
     else:
         profiler = None

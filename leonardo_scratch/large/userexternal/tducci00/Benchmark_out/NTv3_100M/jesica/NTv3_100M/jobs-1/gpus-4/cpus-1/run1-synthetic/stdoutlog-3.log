@@ -1,0 +1,4 @@
+[rank 3] running on cuda:3
+Pre-populating train tensors ...
+Created 1000 tensors in 172.79875087738037 s
+Got 1000 tensors
