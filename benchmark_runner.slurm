@@ -19,7 +19,7 @@ export MAMBA_ROOT_PREFIX="$HOME/micromamba"
 eval "$("$MAMBA_EXE" shell hook --shell bash --root-prefix "$MAMBA_ROOT_PREFIX" 2>/dev/null)"
 micromamba activate dl_benchmark
 
-export PATH="$PATH:/usr/bin" #to make dstat available on compute node
+export PATH="/leonardo_work/IscrC_MIMIR/tools/Private_Repos_and_Forks/tommaso/dstat:$PATH" #to make dstat available on compute node
 
 DS_ANALYZER=/leonardo/home/userexternal/tducci00/DL_BENCHMARK/utils/DS-Analyzer
 MASTER_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)

@@ -125,7 +125,11 @@ def collate_savanna(batch, pad_id, mask_id, vocab_size):
     # masking MLM fatto qui (nel worker del DataLoader, CPU) invece che nel training loop:
     # cosi' e' asincrono/nascosto dietro il compute GPU del batch precedente, come il
     # collator HF usato da JESICA (vedi profiler_asimmetries.md)
-    tokens = torch.stack([torch.from_numpy(sample["text"]) for sample in batch])
+    # SequenceDataset._build_sample_idx always packs seq_length + 1 tokens per sample
+    # (built for causal LM's input/target shift-by-one); the last token here is spurious,
+    # bled in from the start of the next document. Savanna's own _get_batch_mlm drops it
+    # the same way (tokens_[:, :-1]) since MLM doesn't need the extra shifted position.
+    tokens = torch.stack([torch.from_numpy(sample["text"]) for sample in batch])[:, :-1]
     masked_tokens, loss_mask, position_ids, attention_mask = get_mlm_masks_override(
         tokens,
         pad_token=pad_id,
