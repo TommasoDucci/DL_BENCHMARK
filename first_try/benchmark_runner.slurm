@@ -9,8 +9,8 @@
 #SBATCH --mem=0
 #SBATCH --time=5:00:00
 #SBATCH --qos=boost_qos_lprod
-#SBATCH --output=benchmark_runner_logs/debug.out
-#SBATCH --error=benchmark_runner_logs/debug.err
+#SBATCH --output=benchmark_runner_logs/debug_savanna.out
+#SBATCH --error=benchmark_runner_logs/debug_savanna.err
 #SBATCH --mail-type=ALL 
 #SBATCH --mail-user=t.ducci@student.unisi.it
 
@@ -36,10 +36,36 @@ ARCH=NTv3_100M
 OUT_DIR_MAIN=/leonardo_scratch/large/userexternal/tducci00/Benchmark_out/NTv3_100M/
 mkdir -p ${OUT_DIR_MAIN}
 
-DATA_PIPELINE=jesica
-OUT_DIR_LOGS=${OUT_DIR_MAIN}/${DATA_PIPELINE}/logs
-DATASET_PATH=/leonardo_scratch/large/userexternal/tducci00/baitorchs_for_benchmark
+#DATA_PIPELINE=jesica
+#OUT_DIR_LOGS=${OUT_DIR_MAIN}/${DATA_PIPELINE}/logs
+#DATASET_PATH=/leonardo_scratch/large/userexternal/tducci00/baitorchs_for_benchmark
+#OUT_DIR=${OUT_DIR_MAIN}/${DATA_PIPELINE}
+#mkdir -p ${OUT_DIR}
+#mkdir -p ${OUT_DIR_LOGS}
+#
+#srun python "$HARNESS" \
+#    --nnodes=$SLURM_NNODES \
+#    --nproc_per_node=4 \
+#    --master_addr="$MASTER_ADDR" \
+#    --master_port=$MASTER_PORT \
+#    --workers=${WORKERS_PER_GPU} \
+#    --batch-size=${BATCH_SIZE} \
+#    --num_minibatches=${NUM_STEPS} \
+#    --tensor_type=seq \
+#    --prefix=${OUT_DIR} \
+#    --arch="$ARCH" \
+#    "$TRAIN_SCRIPT" \
+#    --dataset "$DATASET_PATH" \
+#    --data_pipeline "$DATA_PIPELINE" \
+#    --outdir_logs "$OUT_DIR_LOGS" \
+#    --profile
+#    # --logging  # riattivare per stampare loss/lr durante il benchmark
+
+
+DATA_PIPELINE=savanna
 OUT_DIR=${OUT_DIR_MAIN}/${DATA_PIPELINE}
+OUT_DIR_LOGS=${OUT_DIR_MAIN}/${DATA_PIPELINE}/logs
+DATASET_PATH=/leonardo_scratch/large/userexternal/tducci00/Savanna_dataset/4096b/HG001_text_GenomicCharTokenizer_document
 mkdir -p ${OUT_DIR}
 mkdir -p ${OUT_DIR_LOGS}
 
@@ -60,31 +86,5 @@ srun python "$HARNESS" \
     --outdir_logs "$OUT_DIR_LOGS" \
     --profile
     # --logging  # riattivare per stampare loss/lr durante il benchmark
-
-
-# DATA_PIPELINE=savanna
-# OUT_DIR=${OUT_DIR_MAIN}/${DATA_PIPELINE}
-# OUT_DIR_LOGS=${OUT_DIR_MAIN}/${DATA_PIPELINE}/logs
-# DATASET_PATH=/leonardo_scratch/large/userexternal/tducci00/Savanna_dataset/4096b/HG001_text_GenomicCharTokenizer_document
-# mkdir -p ${OUT_DIR}
-# mkdir -p ${OUT_DIR_LOGS}
-#
-# srun python "$HARNESS" \
-#     --nnodes=$SLURM_NNODES \
-#     --nproc_per_node=4 \
-#     --master_addr="$MASTER_ADDR" \
-#     --master_port=$MASTER_PORT \
-#     --workers=${WORKERS_PER_GPU} \
-#     --batch-size=${BATCH_SIZE} \
-#     --num_minibatches=${NUM_STEPS} \
-#     --tensor_type=seq \
-#     --prefix=${OUT_DIR} \
-#     --arch="$ARCH" \
-#     "$TRAIN_SCRIPT" \
-#     --dataset "$DATASET_PATH" \
-#     --data_pipeline "$DATA_PIPELINE" \
-#     --outdir_logs "$OUT_DIR_LOGS" \
-#     --profile
-#     # --logging  # riattivare per stampare loss/lr durante il benchmark
 
 
