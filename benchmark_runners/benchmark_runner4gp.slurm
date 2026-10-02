@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=benchmark_runner
+#SBATCH --job-name=benchmark4
 #SBATCH --partition=boost_usr_prod     
 #SBATCH --account=IscrC_MIMIR         
 #SBATCH --nodes=1

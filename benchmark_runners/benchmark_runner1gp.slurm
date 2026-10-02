@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=benchmark_runner
+#SBATCH --job-name=benchmark1
 #SBATCH --partition=boost_usr_prod     
 #SBATCH --account=IscrC_MIMIR         
 #SBATCH --nodes=1
@@ -93,4 +93,4 @@ for w in ${WORKERS_PER_GPU[@]}; do
         --profile
         # --logging  # riattivare per stampare loss/lr durante il benchmark
 
-
+done
