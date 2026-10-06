@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=preprocess_benchmark
-#SBATCH --time=24:00:00
+#SBATCH --time=10:00:00
 #SBATCH -N 1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=32
@@ -34,7 +34,7 @@ BAMS_GIAB=(${MAIN_BAMS_GIAB}/*/unmerged/SUP/*bam)
 #BAMS=(${BAMS_GIAB[@]} ${BAMS_TRANSCAN[@]})
 SAMPLES=(${SAMPLES_GIAB[@]:0:3})
 BAMS=(${BAMS_GIAB[@]:0:3})
-OUT_DIR_MAIN=/leonardo_scratch/large/userexternal/tducci00/baitorchs_for_benchmark
+OUT_DIR_MAIN=/leonardo_scratch/large/userexternal/tducci00/baitorchs_for_benchmark_lightweigthRAM
 mkdir -p ${OUT_DIR_MAIN}
 OUTDIRS=("${SAMPLES[@]/#/${OUT_DIR_MAIN}/}")
 
