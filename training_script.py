@@ -65,8 +65,8 @@ if __name__ == '__main__':
             # baitorchs_for_benchmark/<SAMPLE>/), i BAM grezzi vivono altrove sotto GIAB/basecalled
             baitorch_dirs = sorted(glob.glob(dataset_path + '/*'))
             samples = [os.path.basename(d) for d in baitorch_dirs]
-            bams_main_dir = '/leonardo_scratch/large/userexternal/tducci00/nanopore_ds/GIAB/basecalled'
-            bams = [glob.glob(f'{bams_main_dir}/{s}/unmerged/SUP/*bam')[0] for s in samples]
+            bams_main_dir = '/leonardo_scratch/large/userexternal/tducci00/giab_for_dl_benchmark'
+            bams = [glob.glob(f'{bams_main_dir}/{s}*.bam')[0] for s in samples]
         elif type(dataset_path)==list:
             bams = [b for b in dataset_path]
             baitorch_dirs = [os.path.dirname(b) for b in dataset_path]
