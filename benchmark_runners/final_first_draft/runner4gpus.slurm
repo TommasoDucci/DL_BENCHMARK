@@ -35,7 +35,6 @@ NUM_STEPS=1000
 WORKERS_PER_GPU=(1 2 3)
 ARCH=NTv3_100M
 OUT_DIR_MAIN=/leonardo_scratch/large/userexternal/tducci00/Benchmark_out/final_first_draft/4gpus
-mkdir -p ${OUT_DIR_MAIN}
 
 for w in ${WORKERS_PER_GPU[@]}; do 
 

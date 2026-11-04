@@ -1,0 +1,73 @@
+running savanna with 3 workers per gpu
+==============================
+DATA STALL PROFILER
+------------------------------
+Model      NTv3_100M 
+GPUs       1         
+------------------------------
+FINISHED STEP 1 : SYNTHETIC WORKLOAD
+Parsing Step 1 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     5.97 s
+DATA       0.00 s
+COMPUTE    913.56 s
+TRAIN      923.41 s
+BATCHES    996       
+SAMPLES    127488    
+SPEED      139.55 samples/s
+==============================
+WARNING: couldn't drop page cache, might effect cold vs hot run comparisons
+FINISHED STEP 2 : PREPROCESS + FETCH 
+
+Parsing Step 2 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.98 s
+DATA       2325.50 s
+COMPUTE    1789.55 s
+TRAIN      4130.70 s
+BATCHES    1996      
+SAMPLES    255488    
+SPEED      61.85 samples/s
+RECV       0.10 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        1.71 %
+MEM        6.00 GB
+PCACHE     4.00 GB
+==============================
+FINISHED STEP 3 : PREPROCESS ONLY
+
+Parsing Step 3 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.50 s
+DATA       0.23 s
+COMPUTE    1782.23 s
+TRAIN      1801.70 s
+BATCHES    1996      
+SAMPLES    255488    
+SPEED      141.80 samples/s
+RECV       0.09 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        3.46 %
+MEM        5.00 GB
+PCACHE     1.00 GB
+==============================
+________________________________________
+ Statistics collected so far..
+----------------------------------------
+SPEED_INGESTION      139.55 samples/s
+DISK_THR             0.00 MB/s
+SPEED_DISK           61.85 samples/s
+SPEED_CACHED         141.80 samples/s
+MEM_THR              6.00 GB/s
+________________________________________
+
+
+Done writing final JSON : /leonardo_scratch/large/userexternal/tducci00/Benchmark_out/final_first_draft/1gpus_savanna/NTv3_100M/jobs-1/gpus-1/cpus-3/MODEL.json

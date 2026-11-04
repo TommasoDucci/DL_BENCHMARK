@@ -1,0 +1,438 @@
+running jesica with 1 workers per gpu
+==============================
+DATA STALL PROFILER
+------------------------------
+Model      NTv3_100M 
+GPUs       4         
+------------------------------
+FINISHED STEP 1 : SYNTHETIC WORKLOAD
+Parsing Step 1 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.02 s
+DATA       0.00 s
+COMPUTE    918.24 s
+TRAIN      928.34 s
+BATCHES    996       
+SAMPLES    509952    
+SPEED      555.36 samples/s
+==============================
+WARNING: couldn't drop page cache, might effect cold vs hot run comparisons
+FINISHED STEP 2 : PREPROCESS + FETCH 
+
+Parsing Step 2 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.82 s
+DATA       293.61 s
+COMPUTE    2477.17 s
+TRAIN      2787.63 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      366.60 samples/s
+RECV       0.09 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        21.69 %
+MEM        25.00 GB
+PCACHE     64.00 GB
+==============================
+FINISHED STEP 3 : PREPROCESS ONLY
+
+Parsing Step 3 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.89 s
+DATA       222.68 s
+COMPUTE    2322.45 s
+TRAIN      2562.02 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      398.89 samples/s
+RECV       0.09 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        22.69 %
+MEM        21.00 GB
+PCACHE     4.00 GB
+==============================
+________________________________________
+ Statistics collected so far..
+----------------------------------------
+SPEED_INGESTION      555.36 samples/s
+DISK_THR             0.00 MB/s
+SPEED_DISK           366.60 samples/s
+SPEED_CACHED         398.89 samples/s
+MEM_THR              12.00 GB/s
+________________________________________
+
+
+Done writing final JSON : /leonardo_scratch/large/userexternal/tducci00/Benchmark_out/final_first_draft/4gpus_jesica/NTv3_100M/jobs-1/gpus-4/cpus-1/MODEL.json
+running jesica with 2 workers per gpu
+==============================
+DATA STALL PROFILER
+------------------------------
+Model      NTv3_100M 
+GPUs       4         
+------------------------------
+FINISHED STEP 1 : SYNTHETIC WORKLOAD
+Parsing Step 1 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.04 s
+DATA       0.00 s
+COMPUTE    918.49 s
+TRAIN      928.60 s
+BATCHES    996       
+SAMPLES    509952    
+SPEED      555.21 samples/s
+==============================
+WARNING: couldn't drop page cache, might effect cold vs hot run comparisons
+FINISHED STEP 2 : PREPROCESS + FETCH 
+
+Parsing Step 2 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.08 s
+DATA       28.49 s
+COMPUTE    1899.16 s
+TRAIN      1947.57 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      524.73 samples/s
+RECV       0.10 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        27.44 %
+MEM        33.00 GB
+PCACHE     3.00 GB
+==============================
+FINISHED STEP 3 : PREPROCESS ONLY
+
+Parsing Step 3 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.13 s
+DATA       0.27 s
+COMPUTE    1834.37 s
+TRAIN      1854.63 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      551.03 samples/s
+RECV       0.09 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        27.73 %
+MEM        33.00 GB
+PCACHE     3.00 GB
+==============================
+________________________________________
+ Statistics collected so far..
+----------------------------------------
+SPEED_INGESTION      555.21 samples/s
+DISK_THR             0.00 MB/s
+SPEED_DISK           524.73 samples/s
+SPEED_CACHED         551.03 samples/s
+MEM_THR              24.00 GB/s
+________________________________________
+
+
+Done writing final JSON : /leonardo_scratch/large/userexternal/tducci00/Benchmark_out/final_first_draft/4gpus_jesica/NTv3_100M/jobs-1/gpus-4/cpus-2/MODEL.json
+running jesica with 3 workers per gpu
+==============================
+DATA STALL PROFILER
+------------------------------
+Model      NTv3_100M 
+GPUs       4         
+------------------------------
+FINISHED STEP 1 : SYNTHETIC WORKLOAD
+Parsing Step 1 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.05 s
+DATA       0.00 s
+COMPUTE    917.55 s
+TRAIN      927.66 s
+BATCHES    996       
+SAMPLES    509952    
+SPEED      555.77 samples/s
+==============================
+WARNING: couldn't drop page cache, might effect cold vs hot run comparisons
+FINISHED STEP 2 : PREPROCESS + FETCH 
+
+Parsing Step 2 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.11 s
+DATA       0.47 s
+COMPUTE    1834.21 s
+TRAIN      1854.71 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      551.00 samples/s
+RECV       0.09 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        27.70 %
+MEM        44.00 GB
+PCACHE     9.00 GB
+==============================
+FINISHED STEP 3 : PREPROCESS ONLY
+
+Parsing Step 3 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.12 s
+DATA       0.29 s
+COMPUTE    1835.26 s
+TRAIN      1855.55 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      550.75 samples/s
+RECV       0.09 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        27.62 %
+MEM        43.00 GB
+PCACHE     1.00 GB
+==============================
+________________________________________
+ Statistics collected so far..
+----------------------------------------
+SPEED_INGESTION      555.77 samples/s
+DISK_THR             0.00 MB/s
+SPEED_DISK           551.00 samples/s
+SPEED_CACHED         550.75 samples/s
+MEM_THR              24.00 GB/s
+________________________________________
+
+
+Done writing final JSON : /leonardo_scratch/large/userexternal/tducci00/Benchmark_out/final_first_draft/4gpus_jesica/NTv3_100M/jobs-1/gpus-4/cpus-3/MODEL.json
+running savanna with 1 workers per gpu
+==============================
+DATA STALL PROFILER
+------------------------------
+Model      NTv3_100M 
+GPUs       4         
+------------------------------
+FINISHED STEP 1 : SYNTHETIC WORKLOAD
+Parsing Step 1 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.06 s
+DATA       0.00 s
+COMPUTE    918.20 s
+TRAIN      928.33 s
+BATCHES    996       
+SAMPLES    509952    
+SPEED      555.38 samples/s
+==============================
+WARNING: couldn't drop page cache, might effect cold vs hot run comparisons
+FINISHED STEP 2 : PREPROCESS + FETCH 
+
+Parsing Step 2 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     3.20 s
+DATA       9290.33 s
+COMPUTE    1820.02 s
+TRAIN      11122.50 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      91.88 samples/s
+RECV       0.10 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        11.72 %
+MEM        11.00 GB
+PCACHE     4.00 GB
+==============================
+FINISHED STEP 3 : PREPROCESS ONLY
+
+Parsing Step 3 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     3.69 s
+DATA       2656.74 s
+COMPUTE    1795.25 s
+TRAIN      4464.66 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      228.90 samples/s
+RECV       0.11 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        14.65 %
+MEM        12.00 GB
+PCACHE     3.00 GB
+==============================
+________________________________________
+ Statistics collected so far..
+----------------------------------------
+SPEED_INGESTION      555.38 samples/s
+DISK_THR             0.00 MB/s
+SPEED_DISK           91.88 samples/s
+SPEED_CACHED         228.90 samples/s
+MEM_THR              12.00 GB/s
+________________________________________
+
+
+Done writing final JSON : /leonardo_scratch/large/userexternal/tducci00/Benchmark_out/final_first_draft/4gpus_savanna/NTv3_100M/jobs-1/gpus-4/cpus-1/MODEL.json
+running savanna with 2 workers per gpu
+==============================
+DATA STALL PROFILER
+------------------------------
+Model      NTv3_100M 
+GPUs       4         
+------------------------------
+FINISHED STEP 1 : SYNTHETIC WORKLOAD
+Parsing Step 1 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.06 s
+DATA       0.00 s
+COMPUTE    918.25 s
+TRAIN      928.39 s
+BATCHES    996       
+SAMPLES    509952    
+SPEED      555.35 samples/s
+==============================
+WARNING: couldn't drop page cache, might effect cold vs hot run comparisons
+FINISHED STEP 2 : PREPROCESS + FETCH 
+
+Parsing Step 2 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.69 s
+DATA       0.24 s
+COMPUTE    1793.36 s
+TRAIN      1813.59 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      563.50 samples/s
+RECV       0.10 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        14.38 %
+MEM        17.00 GB
+PCACHE     1.00 GB
+==============================
+FINISHED STEP 3 : PREPROCESS ONLY
+
+Parsing Step 3 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.80 s
+DATA       0.24 s
+COMPUTE    1793.33 s
+TRAIN      1813.46 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      563.54 samples/s
+RECV       0.11 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        13.42 %
+MEM        17.00 GB
+PCACHE     1.00 GB
+==============================
+________________________________________
+ Statistics collected so far..
+----------------------------------------
+SPEED_INGESTION      555.35 samples/s
+DISK_THR             0.00 MB/s
+SPEED_DISK           563.50 samples/s
+SPEED_CACHED         563.54 samples/s
+MEM_THR              23.00 GB/s
+________________________________________
+
+
+Done writing final JSON : /leonardo_scratch/large/userexternal/tducci00/Benchmark_out/final_first_draft/4gpus_savanna/NTv3_100M/jobs-1/gpus-4/cpus-2/MODEL.json
+running savanna with 3 workers per gpu
+==============================
+DATA STALL PROFILER
+------------------------------
+Model      NTv3_100M 
+GPUs       4         
+------------------------------
+FINISHED STEP 1 : SYNTHETIC WORKLOAD
+Parsing Step 1 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     6.05 s
+DATA       0.00 s
+COMPUTE    918.17 s
+TRAIN      928.28 s
+BATCHES    996       
+SAMPLES    509952    
+SPEED      555.40 samples/s
+==============================
+WARNING: couldn't drop page cache, might effect cold vs hot run comparisons
+FINISHED STEP 2 : PREPROCESS + FETCH 
+
+Parsing Step 2 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.69 s
+DATA       0.24 s
+COMPUTE    1793.43 s
+TRAIN      1813.54 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      563.51 samples/s
+RECV       0.10 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        13.44 %
+MEM        22.00 GB
+PCACHE     1.00 GB
+==============================
+FINISHED STEP 3 : PREPROCESS ONLY
+
+Parsing Step 3 results ...
+==============================
+Metric     Value     
+------------------------------
+MEMCPY     10.57 s
+DATA       0.24 s
+COMPUTE    1796.35 s
+TRAIN      1816.36 s
+BATCHES    1996      
+SAMPLES    1021952   
+SPEED      562.64 samples/s
+RECV       0.12 MB/s
+SEND       0.00 MB/s
+READ       0.00 MB/s
+CPU        14.29 %
+MEM        22.00 GB
+PCACHE     2.00 GB
+==============================
+________________________________________
+ Statistics collected so far..
+----------------------------------------
+SPEED_INGESTION      555.40 samples/s
+DISK_THR             0.00 MB/s
+SPEED_DISK           563.51 samples/s
+SPEED_CACHED         562.64 samples/s
+MEM_THR              23.00 GB/s
+________________________________________
+
+
+Done writing final JSON : /leonardo_scratch/large/userexternal/tducci00/Benchmark_out/final_first_draft/4gpus_savanna/NTv3_100M/jobs-1/gpus-4/cpus-3/MODEL.json
