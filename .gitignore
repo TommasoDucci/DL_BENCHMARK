@@ -11,3 +11,5 @@ benchmark_runner_logs
 /data_pipelines/Jessica_fetcher
 /data_pipelines/savanna/savanna_repo
 /utils/DS-Analyzer
+benchmark_runners/final_first_draft/*err
+benchmark_runners/final_first_draft/*out
